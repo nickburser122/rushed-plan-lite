@@ -6,7 +6,9 @@ Static, dependency-free scheduler that builds a weekly facility-visit plan in th
 - `index.html` — the whole app
 - `js/solver.js` — `solvePlan(config)`; runs in a Web Worker, falls back to the main thread
 - `js/app.js` — UI, state, persistence
-- `css/style.css` — identity, light / dark / system theme
+- `css/style.css` — identity, light / dark / system theme, self-hosted `@font-face` rules
+- `fonts/` — Readex Pro and Reem Kufi variable fonts (latin, latin-ext, arabic), served locally
+- `sw.js` — service worker that precaches every file of the app
 - Brand mark (favicon + header): an M drawn as a route between two stops; tapping it in the header returns to the top of the page
 
 ## Features
@@ -28,6 +30,9 @@ Simulated annealing with restarts over two variable sets (place → day, seat �
 - Distance: a place is near / mid / far for everyone unless an "is near / is far from" rule overrides it for one person
 - Near-only days: far places are out; once any place is near for a person, only near ones count for them
 - Changing a favor, a place's distance or a rule's strictness re-solves with the minimal-change weight eased, so the preference shows up without a reshuffle
+
+## Offline
+No CDN or third-party requests: fonts, styles and scripts are all in this repository. On the first visit `sw.js` precaches the page, CSS, both scripts and all six font files; after that the app loads and solves with no network. Online, pages and scripts are fetched network-first so updates show immediately, with the cache as fallback; fonts are served cache-first. Service workers need HTTPS or `localhost`, so offline mode does not apply when the file is opened from disk or inside a sandboxed preview frame. When adding a file, list it in `CORE` in `sw.js` and bump the `v1` cache suffix.
 
 ## Storage
 `localStorage` key `mashwar.v1` (configuration, theme, last plan). No server, no tables. Plans saved by the earlier version load unchanged: places default to Mid, people to Any, rules to Strict.
