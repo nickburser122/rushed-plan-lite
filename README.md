@@ -34,6 +34,4 @@ Simulated annealing with restarts over two variable sets (place â†’ day, seat â†
 
 ## Not implemented
 - Import / export of configurations
-- Multi-week history and cross-week fairness
 - Strict / loose per person for distance favors (one global setting today)
-- Not deployed; publish from the Publish tab when ready
