@@ -29,7 +29,7 @@ function solvePlan(cfg){
     else if(r.t==='far')dist[a*nP+p]=2;
   });
   for(let m=0;m<nM;m++)for(let p=0;p<nP;p++)if(!dist[m*nP+p])hasNear[m]=1;
-  const fav=M.map(m=>favD&&DV[m.fav]!=null?DV[m.fav]:-1);
+  const fav=M.map(m=>favD&&DV[m.fav]!=null?DV[m.fav]:-1),favH=M.map(m=>m.favS==null?+(favD===2):+(m.favS===1));
   const sStart=[],sPool=[],sPlace=[],gRule=[],emptyW=[],fixed=new Int8Array(nP);
   P.forEach((p,i)=>{
     const def=set.team[p.type]||[2,1],c=p.c==null?def[0]:p.c,a=p.a==null?def[1]:p.a;
@@ -81,7 +81,7 @@ function solvePlan(cfg){
         const v=dist[m*nP+p],fv=fav[m];
         if(prox&&proxDay[d]&&(v===2||(v&&hasNear[m]))){c+=prox===2?H:WP;if(R)R.push({h:prox===2?1:0,m:q(P[p].name)+' is not a near place for '+q(M[m].name)+' on '+DN[d]+'.'})}
         else c+=(v-1)*WN;
-        if(fv>=0&&v!==fv){const g=v>fv?v-fv:fv-v;c+=g*(favD===2?H:WF);if(R)R.push({h:favD===2?1:0,m:q(M[m].name)+' favors '+DL[fv]+' places, '+q(P[p].name)+' is '+DL[v]+'.'})}
+        if(fv>=0&&v!==fv){const g=v>fv?v-fv:fv-v;c+=g*(favH[m]?H:WF);if(R)R.push({h:favH[m],m:q(M[m].name)+' favors '+DL[fv]+' places, '+q(P[p].name)+' is '+DL[v]+'.'})}
         if(stick&&baseHas[p]&&!baseIn[p*nM+m])c+=WC;
         for(let t=s+1;t<s1;t++){const o=team[t],bn=o>=0?ban[m*nM+o]:0;if(bn){c+=bn===1?H:WL;if(R)R.push({h:bn===1?1:0,m:q(M[m].name)+' and '+q(M[o].name)+(bn===1?' must not share ':' would rather not share ')+q(P[p].name)+'.'})}}
       }

@@ -5,14 +5,15 @@ const SOFT={pin:'should go to',ban:'rather skips',not:'rather not with',with:'ra
 const OPP={pin:'ban',ban:'pin',near:'far',far:'near',not:'with',with:'not'};
 const GEN={def:'Default mix',std:'3+1 · 2+1',mix:'Mixed',any:'Any mix',m:'Men only',f:'Women only'};
 const DIST=[['near','Near'],['mid','Mid'],['far','Far']],FAV=[['any','Any']].concat(DIST),SP=[[1,'Strict'],[0,'Prefer']],SL=[[1,'Strict'],[0,'Loose']];
+const HA={Week:'الأسبوع',Places:'الأماكن',People:'الأشخاص',Rules:'القواعد',Settings:'الإعدادات'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sv=d=>`<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
-const I={x:sv('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'),chev:sv('<path d="M4 6.5l4 4 4-4"/>'),ok:sv('<path d="M3.5 8.5l3 3 6-7"/>'),m:sv('<circle cx="6.5" cy="9.5" r="3.5"/><path d="M9 7l4-4M9.6 3H13v3.4"/>'),f:sv('<circle cx="8" cy="6" r="3.5"/><path d="M8 9.5V14M5.8 12h4.4"/>'),swap:sv('<path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13"/>'),pin:sv('<path d="M8 14V9.5M5 9.5h6L10 6V3H6v3z"/>'),plus:sv('<path d="M8 3.5v9M3.5 8h9"/>'),minus:sv('<path d="M3.5 8h9"/>')};
+const I={x:sv('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'),chev:sv('<path d="M4 6.5l4 4 4-4"/>'),ok:sv('<path d="M3.5 8.5l3 3 6-7"/>'),m:sv('<circle cx="6.5" cy="9.5" r="3.5"/><path d="M9 7l4-4M9.6 3H13v3.4"/>'),f:sv('<circle cx="8" cy="6" r="3.5"/><path d="M8 9.5V14M5.8 12h4.4"/>'),swap:sv('<path d="M3 5.5h9.5L10 3M13 10.5H3.5L6 13"/>'),pin:sv('<path d="M8 14V9.5M5 9.5h6L10 6V3H6v3z"/>'),plus:sv('<path d="M8 3.5v9M3.5 8h9"/>'),minus:sv('<path d="M3.5 8h9"/>'),down:sv('<path d="M8 2.5v8M4.8 7.5L8 10.7l3.2-3.2M3 13.5h10"/>'),up:sv('<path d="M8 10.7v-8M4.8 5.7L8 2.5l3.2 3.2M3 13.5h10"/>')};
 
 function fresh(){
   let n=1;const id=()=>'x'+n++;
-  const people=[['شوقي',0,'m'],['ميسرة',0,'m'],['اسماء',0,'f'],['مريم',0,'f'],['حمودين',0,'m'],['لبني',1,'f'],['اباظة',1,'m'],['شلتوت',1,'m'],['اماني',1,'f'],['غادة',1,'f']].map(([name,pool,g])=>({id:id(),name,pool,g,fav:'any',target:null,on:true,off:[]}));
+  const people=[['شوقي',0,'m'],['ميسرة',0,'m'],['اسماء',0,'f'],['مريم',0,'f'],['حمودين',0,'m'],['لبني',1,'f'],['اباظة',1,'m'],['شلتوت',1,'m'],['اماني',1,'f'],['غادة',1,'f']].map(([name,pool,g])=>({id:id(),name,pool,g,fav:'any',favS:null,target:null,on:true,off:[]}));
   const mk=(type,i)=>({id:id(),name:TA[type]+' '+i,type,dist:'mid',day:-1,gender:'def',c:null,a:null});
   const places=[mk('main',1),mk('main',2),mk('con',1),mk('con',2),mk('con',3)];
   return{v:1,nid:n,theme:'system',seed:7,live:true,days:DN.map((_,d)=>({on:d>0&&d<6,cap:null})),places,people,rules:[],set:{favor:'bal',cons:2,prox:2,proxDays:[5],favD:1,gender:'std',genS:1,cap:2,capS:1,strictT:0,stab:2,effort:2,team:{main:[2,2],con:[2,1]}},res:null};
@@ -21,12 +22,28 @@ function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1&&s.people&&s.places){const f=fresh();s.set={...f.set,...s.set,team:{...f.set.team,...((s.set||{}).team||{})}};return s}}catch(e){}
   return fresh();
 }
-let S=load(),rb={a:'',t:'pin',b:'',s:1},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={};
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+function norm(x){
+  const s=x&&x.app==='mashwar'&&x.data?x.data:x;
+  if(!s||s.v!==1||!Array.isArray(s.people)||!Array.isArray(s.places))return null;
+  const f=fresh(),g=f.set,ids=new Set(),dl=['near','mid','far'];
+  const str=v=>typeof v==='string'?v.slice(0,80).trim():'',int=(v,lo,hi,d)=>Number.isInteger(v)&&v>=lo&&v<=hi?v:d,nn=v=>int(v,0,99,null),pk=(v,o,d)=>o.includes(v)?v:d,fin=v=>typeof v==='number'&&isFinite(v)?v:0;
+  const ok=v=>!!v&&typeof v.id==='string'&&/^[\w-]{1,24}$/.test(v.id)&&!ids.has(v.id)&&!!ids.add(v.id);
+  const dset=v=>[...new Set((Array.isArray(v)?v:[]).filter(d=>int(d,0,6,-1)>=0))];
+  const places=s.places.filter(ok).slice(0,60).map(p=>({id:p.id,name:str(p.name)||'?',type:p.type==='con'?'con':'main',dist:pk(p.dist,dl,'mid'),day:int(p.day,-1,6,-1),gender:pk(p.gender,Object.keys(GEN),'def'),c:nn(p.c),a:nn(p.a)})).sort((a,b)=>(a.type==='con')-(b.type==='con'));
+  const people=s.people.filter(ok).slice(0,120).map(p=>({id:p.id,name:str(p.name),pool:p.pool===1?1:0,g:p.g==='f'?'f':'m',fav:pk(p.fav,['any'].concat(dl),'any'),favS:p.favS===0||p.favS===1?p.favS:null,target:nn(p.target),on:p.on!==false,off:dset(p.off)}));
+  const pid=new Set(people.map(p=>p.id)),lid=new Set(places.map(p=>p.id)),d=Array.isArray(s.days)?s.days:[],z=s.set&&typeof s.set==='object'?s.set:{},t=z.team&&typeof z.team==='object'?z.team:{};
+  const tm=k=>[0,1].map(i=>int(Array.isArray(t[k])?t[k][i]:null,0,99,g.team[k][i]));
+  const rules=(Array.isArray(s.rules)?s.rules:[]).filter(r=>r&&Object.hasOwn(VERB,r.t)&&pid.has(r.a)&&r.a!==r.b&&(r.t==='not'||r.t==='with'?pid:lid).has(r.b)).map(r=>SOFT[r.t]?{a:r.a,t:r.t,b:r.b,s:r.s===0?0:1}:{a:r.a,t:r.t,b:r.b});
+  const r=s.res,res=r&&Array.isArray(r.places)&&Array.isArray(r.issues)&&r.places.every(x=>x&&lid.has(x.id)&&int(x.day,0,6,-1)>=0&&Array.isArray(x.team)&&Array.isArray(x.pools)&&x.team.length===x.pools.length&&x.team.every(m=>m==null||pid.has(m)))?{places:r.places.map(x=>({id:x.id,day:x.day,team:x.team.map(m=>m==null?null:m),pools:x.pools.map(v=>v===1?1:0)})),issues:r.issues.filter(i=>i&&typeof i.m==='string').map(i=>({h:i.h?1:0,m:i.m.slice(0,300)})),hard:0,cost:fin(r.cost),changes:0,counts:Object.fromEntries(people.map(p=>[p.id,fin((r.counts||{})[p.id])])),targets:Object.fromEntries(people.map(p=>[p.id,fin((r.targets||{})[p.id])])),ms:fin(r.ms)}:null;
+  if(res)res.hard=res.issues.filter(i=>i.h).length;
+  return{v:1,nid:Math.max(int(s.nid,1,1e9,1),...[...ids].map(v=>/^x\d{1,8}$/.test(v)?+v.slice(1)+1:1)),theme:'system',seed:int(s.seed,1,1e9,7),live:s.live!==false,days:f.days.map((y,i)=>d[i]&&typeof d[i]==='object'?{on:!!d[i].on,cap:nn(d[i].cap)}:y),places,people,rules,set:{favor:pk(z.favor,['bal','main','con'],g.favor),cons:int(z.cons,0,2,g.cons),prox:int(z.prox,0,2,g.prox),proxDays:Array.isArray(z.proxDays)?dset(z.proxDays):g.proxDays,favD:int(z.favD,0,2,g.favD),gender:pk(z.gender,Object.keys(GEN).filter(k=>k!=='def'),g.gender),genS:z.genS===0?0:1,cap:int(z.cap,1,99,g.cap),capS:z.capS===0?0:1,strictT:z.strictT===1?1:0,stab:int(z.stab,0,2,g.stab),effort:int(z.effort,1,3,g.effort),team:{main:tm('main'),con:tm('con')}},res};
+}
+let S=load(),rb={a:'',t:'pin',b:'',s:1},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={},saved=true,back='',note='';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saved=true}catch(e){saved=false}};
 const nid=()=>'x'+S.nid++;
 const person=id=>S.people.find(p=>p.id===id),place=id=>S.places.find(p=>p.id===id);
 const nameOf=id=>(person(id)||place(id)||{name:'?'}).name;
-const head=(n,t,h)=>`<h2><em>${n}</em>${t}<small>${h}</small></h2>`;
+const head=(n,t,h)=>`<h2><em>${n}</em>${t}<i lang="ar">${HA[t]}</i><small>${h}</small></h2>`;
 const seg=(act,opts,cur,at='',cls='')=>`<span class="seg ${cls}" role="group">${opts.map(([v,l])=>`<button type="button" data-act="${act}" ${at} data-v="${v}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join('')}</span>`;
 const sset=(k,opts,cur)=>seg('set',opts,cur,`data-k="${k}"`);
 const num=(id,f,val,ph,at='',max=9)=>`<input id="${id}" class="num" type="number" inputmode="numeric" min="0" max="${max}" placeholder="${ph}" value="${val??''}" data-f="${f}" ${at}>`;
@@ -46,8 +63,8 @@ function rPlaces(){
 }
 function rPeople(){
   const act=S.days.map((d,i)=>d.on?i:-1).filter(i=>i>=0);
-  const row=p=>{const at=`data-id="${p.id}"`;return`<li class="item${p.on?'':' out'}"><div class="r1"><button type="button" class="gen ${p.g}" data-act="gen" ${at} title="Switch gender" aria-label="${p.g==='m'?'Man':'Woman'}">${I[p.g]}</button><input id="nm_${p.id}" class="grow name" dir="auto" placeholder="name" value="${esc(p.name)}" data-f="name" ${at} aria-label="Name"><label class="mini" title="Target visits for this plan">visits${num('tg_'+p.id,'target',p.target,'auto',at,14)}</label><button type="button" class="ic" data-act="pool" ${at} title="Move to ${PN[1-p.pool]}" aria-label="Move to ${PN[1-p.pool]}">${I.swap}</button>${sw('pon',p.on,at,'In this week')}<button type="button" class="x" data-act="del" ${at} aria-label="Remove person">${I.x}</button></div><div class="r2"><span class="fv"><span class="lab">off</span><span class="offs">${act.map(d=>`<button type="button" data-act="off" ${at} data-d="${d}" aria-pressed="${p.off.includes(d)}" title="${DN[d]} ${p.off.includes(d)?'off':'available'}">${DN[d].slice(0,2)}</button>`).join('')}</span></span><span class="fv"><span class="lab">favors</span>${seg('fav',FAV,p.fav||'any',at,'dist sm')}</span></div></li>`};
-  $('#people').innerHTML=head(3,'People','visits · days off · favored distance')+[0,1].map(k=>{const l=S.people.filter(p=>p.pool===k);return`<div class="grp p${k}"><h3><i></i>${PN[k]}<span>${l.length}</span><button type="button" class="ic" data-act="padd" data-q="${k}">${I.plus}add</button></h3><ul>${l.map(row).join('')}</ul></div>`}).join('');
+  const row=p=>{const at=`data-id="${p.id}"`,fs=p.favS==null?S.set.favD===2:p.favS===1;return`<li class="item${p.on?'':' out'}"><div class="r1"><button type="button" class="gen ${p.g}" data-act="gen" ${at} title="Switch gender" aria-label="${p.g==='m'?'Man':'Woman'}">${I[p.g]}</button><input id="nm_${p.id}" class="grow name" dir="auto" placeholder="name" value="${esc(p.name)}" data-f="name" ${at} aria-label="Name"><label class="mini" title="Target visits for this plan">visits${num('tg_'+p.id,'target',p.target,'auto',at,14)}</label><button type="button" class="ic" data-act="pool" ${at} title="Move to ${PN[1-p.pool]}" aria-label="Move to ${PN[1-p.pool]}">${I.swap}</button>${sw('pon',p.on,at,'In this week')}<button type="button" class="x" data-act="del" ${at} aria-label="Remove person">${I.x}</button></div><div class="r2"><span class="fv"><span class="lab">off</span><span class="offs">${act.map(d=>`<button type="button" data-act="off" ${at} data-d="${d}" aria-pressed="${p.off.includes(d)}" title="${DN[d]} ${p.off.includes(d)?'off':'available'}">${DN[d].slice(0,2)}</button>`).join('')}</span></span><span class="fv"><span class="lab">favors</span>${seg('fav',FAV,p.fav||'any',at,'dist sm')}${p.fav&&p.fav!=='any'&&S.set.favD?`<button type="button" class="tgl" data-act="favs" ${at} aria-pressed="${fs}" title="Switch strict / loose">${fs?'strict':'loose'}</button>`:''}</span></div></li>`};
+  $('#people').innerHTML=head(3,'People','visits · days off · favor, strict or loose')+[0,1].map(k=>{const l=S.people.filter(p=>p.pool===k);return`<div class="grp p${k}"><h3><i></i>${PN[k]}<span>${l.length}</span><button type="button" class="ic" data-act="padd" data-q="${k}">${I.plus}add</button></h3><ul>${l.map(row).join('')}</ul></div>`}).join('');
 }
 function rRules(){
   const pp=S.people.filter(p=>p.name.trim()),lv=rb.t!=='near'&&rb.t!=='far',o=l=>l.map(x=>[x.id,x.name]);
@@ -62,7 +79,7 @@ function rSet(){
   $('#settings').innerHTML=`<details id="setd"${open?' open':''}><summary>${head(5,'Settings','how strict each rule is · tilt the solver')}</summary>
 ${row('Back-to-back days','Same person on two days in a row',sset('cons',[[2,'Never'],[1,'Avoid'],[0,'Allow']],s.cons))}
 ${row('Near-only days','Far places are out on these days · once any place is near, only near ones count',sset('prox',[[2,'Strict'],[1,'Prefer'],[0,'Off']],s.prox)+`<span class="pick">${DN.map((x,d)=>`<button type="button" data-act="proxd" data-d="${d}" aria-pressed="${s.proxDays.includes(d)}">${x.slice(0,2)}</button>`).join('')}</span>`)}
-${row('Distance favors','How firmly each person’s near · mid · far favor is held',sset('favD',[[2,'Strict'],[1,'Prefer'],[0,'Off']],s.favD))}
+${row('Distance favors','Default for everyone · tap a person’s strict / loose tag to set their own',sset('favD',[[2,'Strict'],[1,'Prefer'],[0,'Off']],s.favD))}
 ${row('Gender mix','Default for every place · any place can override it',dd('setg','setg',Object.entries(GEN).filter(([k])=>k!=='def'),s.gender,'','Default gender mix')+sset('genS',SP,s.genS))}
 ${row('Max places per day','Used by days without their own max',num('setcap','setcap',s.cap,2)+sset('capS',SP,s.capS))}
 ${row('Visit targets','How firmly personal targets are held',sset('strictT',SP,s.strictT))}
@@ -71,7 +88,8 @@ ${row('Keep changes minimal','How hard a re-solve sticks to the current plan',ss
 ${row('Team size','Clinical + Admin seats per class',`<span class="mini">Main</span>${tm('main',0,'c')}${tm('main',1,'a')}<span class="mini">Contracted</span>${tm('con',0,'c')}${tm('con',1,'a')}`)}
 ${row('Effort','More search for harder weeks',sset('effort',[[1,'Quick'],[2,'Normal'],[3,'Deep']],s.effort))}
 ${row('Live solve','Re-solve automatically as you edit',sw('live',S.live,'','Live solve'))}
-<div class="srow"><button type="button" class="btn ghost sm" data-act="reset">Reset everything</button></div></details>`;
+<div class="srow"><button type="button" class="btn ghost sm" data-act="reset">Reset everything</button></div></details>
+<div class="data"><span class="sv${saved?'':' bad'}"><i></i>${esc(note||(saved?'Saved in this browser':'Not saved — this browser blocks storage, export to keep a copy'))}</span><span class="dbtn">${back?'<button type="button" class="btn ghost sm" data-act="undo">Undo</button>':''}<button type="button" class="btn ghost sm" data-act="exp">${I.down}Export</button><button type="button" class="btn ghost sm" data-act="imp">${I.up}Import</button></span></div>`;
 }
 function planText(){
   const r=S.res;if(!r)return'';
@@ -82,14 +100,14 @@ function rResult(){
   if(anchor&&el.contains(anchor))shut();
   $('#go').classList.toggle('busy',busy);
   const pl=r?r.places.filter(x=>place(x.id)):[];
-  if(!pl.length){el.innerHTML=`<div class="rhead"><h2>Plan</h2></div><p class="hint">${r&&r.issues.length?esc(r.issues[0].m):busy?'Solving…':'Press Solve to build this week.'}</p>`;return}
+  if(!pl.length){el.innerHTML=`<div class="rhead"><h2>Plan<i lang="ar">الخطة</i></h2></div><p class="hint">${r&&r.issues.length?esc(r.issues[0].m):busy?'Solving…':'Press Solve to build this week.'}</p>`;return}
   const days=[...new Set(pl.map(x=>x.day))].sort((a,b)=>a-b),act=S.days.map((d,i)=>d.on?i:-1).filter(i=>i>=0);
   const pinned=(m,p)=>S.rules.some(k=>k.t==='pin'&&k.s!==0&&k.a===m&&k.b===p);
   const chip=(x,m,k)=>{const p=m&&person(m);if(!p)return`<span class="chip empty">${PN[x.pools[k]]} seat</span>`;return`<button type="button" class="chip p${p.pool}${pinned(m,x.id)?' pin':''}${fl&&!fl.has(x.id+':'+m)?' new':''}" data-act="chip" data-p="${x.id}" data-m="${m}" aria-haspopup="menu" aria-expanded="false">${I[p.g]}<bdi>${esc(p.name)}</bdi></button>`};
   const dayH=d=>`<section class="rday${S.set.prox&&S.set.proxDays.includes(d)?' prox':''}"><h3><b>${DN[d]}</b><span>${DA[d]}</span></h3><div class="rps">${pl.filter(x=>x.day===d).map(x=>{const p=place(x.id),fx=p.day===d,ds=p.dist||'mid';return`<article class="rplace ${p.type}"><header><i class="mark"></i><bdi>${esc(p.name)}</bdi><span class="tag">${TN[p.type]}</span>${ds==='mid'?'':`<span class="tag ${ds}">${ds}</span>`}<button type="button" class="ic" data-act="fixday" data-id="${p.id}" data-d="${d}" aria-pressed="${fx}" title="${fx?'Day is fixed — tap to free it':'Keep this place on this day'}">${fx?I.pin+'day fixed':'fix day'}</button></header><div class="chips">${x.team.map((m,k)=>chip(x,m,k)).join('')}</div></article>`}).join('')}</div></section>`;
   const seats=pl.reduce((a,x)=>a+x.team.length,0),li=i=>`<li class="${i.h?'h':'s'}" dir="ltr">${esc(i.m)}</li>`,hard=r.issues.filter(i=>i.h),loose=r.issues.filter(i=>!i.h);
   const loadH=S.people.filter(p=>p.name.trim()).map(p=>{const ds=new Set(pl.filter(x=>x.team.includes(p.id)).map(x=>x.day)),c=r.counts[p.id]||0,t=r.targets[p.id];return`<li class="p${p.pool}${p.on?'':' out'}"><bdi>${esc(p.name)}</bdi><span class="pips">${act.map(d=>`<i class="${ds.has(d)?'v':!p.on||p.off.includes(d)?'o':''}" title="${DN[d]}"></i>`).join('')}</span><b>${c}<small> / ${t??0}</small></b></li>`}).join('');
-  el.innerHTML=`<div class="rhead"><h2>Plan</h2><button type="button" class="btn ghost sm" data-act="shuffle" title="Try a different valid plan">Reshuffle</button></div>
+  el.innerHTML=`<div class="rhead"><h2>Plan<i lang="ar">الخطة</i></h2><button type="button" class="btn ghost sm" data-act="shuffle" title="Try a different valid plan">Reshuffle</button></div>
 <div class="status${r.hard?' bad':''}"><b>${r.hard?r.hard+' conflict'+(r.hard>1?'s':'')+' · best effort':loose.length?'Strict rules satisfied':'All rules satisfied'}</b>${stale?'<em>inputs changed — press Solve</em>':''}<span>${pl.length} places · ${seats} seats · ${r.ms} ms${r.changes?' · '+r.changes+' change'+(r.changes>1?'s':''):''}</span></div>
 ${days.map(dayH).join('')}
 ${hard.length?`<ul class="issues">${hard.map(li).join('')}</ul>`:''}
@@ -176,12 +194,13 @@ const A={
   pdel(d){dropRules(d.id);S.places=S.places.filter(p=>p.id!==d.id)},
   dist(d){place(d.id).dist=d.v;soft=true},
   fav(d){person(d.id).fav=d.v;soft=true},
+  favs(d){const p=person(d.id),g=S.set.favD===2?1:0,n=(p.favS==null?g:p.favS)?0:1;p.favS=n===g?null:n;soft=true},
   gen(d){const p=person(d.id);p.g=p.g==='m'?'f':'m'},
   pool(d){const p=person(d.id);p.pool=1-p.pool},
   pon(d){const p=person(d.id);p.on=!p.on},
   off(d){const p=person(d.id),x=+d.d,i=p.off.indexOf(x);if(i<0)p.off.push(x);else p.off.splice(i,1)},
   del(d){dropRules(d.id);S.people=S.people.filter(p=>p.id!==d.id)},
-  padd(d){const id=nid();S.people.push({id,name:'',pool:+d.q,g:'m',fav:'any',target:null,on:true,off:[]});focusId='nm_'+id},
+  padd(d){const id=nid();S.people.push({id,name:'',pool:+d.q,g:'m',fav:'any',favS:null,target:null,on:true,off:[]});focusId='nm_'+id},
   radd(){addRule(rb.a,rb.t,rb.b,rb.s);soft=true},
   rdel(d){S.rules.splice(+d.i,1)},
   rs(d){const r=S.rules[+d.i];r.s=r.s===0?1:0;soft=true},
@@ -196,12 +215,19 @@ const A={
     else{const p=person(d.m),x=+d.d;if(p&&!p.off.includes(x))p.off.push(x)}
   },
   reset(d,b){
-    if(d.sure){const t=S.theme;S=fresh();S.theme=t;return}
+    if(d.sure){back=JSON.stringify(S);const t=S.theme;S=fresh();S.theme=t;note='Everything reset.';return}
     b.dataset.sure='1';b.textContent='Tap again to reset';
     setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Reset everything'}},2600);
     return false;
   },
   theme(d){S.theme=d.v;applyTheme();save();render();return false},
+  exp(){
+    const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({app:'mashwar',v:1,at:new Date().toISOString(),data:S},null,1)],{type:'application/json'}));
+    a.href=u;a.download='mashwar-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),1500);note='Backup file exported.';rSet();return false;
+  },
+  imp(){const f=$('#imp');f.value='';f.click();return false},
+  undo(){if(!back)return false;const t=S.theme,cur=JSON.stringify(S);S=JSON.parse(back);S.theme=t;back=cur;note='Previous data restored.'},
   solve(){solve(false);return false},
   shuffle(){S.seed=(S.seed||1)+1;solve(true);return false},
   dd(d,b){if(anchor===b)shut(true);else ddMenu(b);return false},
@@ -235,7 +261,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'),k=b&&b.dataset.act;
   if(k!=='chip'&&k!=='dd')shut();
   if(!b)return;
-  const fn=A[k];
+  const fn=A[k];note='';
   if(fn&&fn(b.dataset,b)!==false)commit();
 });
 document.addEventListener('change',e=>{
@@ -258,5 +284,20 @@ addEventListener('pointerdown',()=>{held=true},true);
 ['pointerup','pointercancel'].forEach(k=>addEventListener(k,()=>{held=false;if(pend){pend=false;setTimeout(render,60)}},true));
 addEventListener('resize',()=>shut());
 $('.out').addEventListener('scroll',()=>{if(anchor&&$('#result').contains(anchor))shut()},{passive:true});
+$('#imp').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const fail=m=>{note=m;rSet()};
+  if(f.size>3e6)return fail('That file is too large to be a Mashwar backup.');
+  const r=new FileReader();
+  r.onerror=()=>fail('Could not read that file.');
+  r.onload=()=>{
+    let s=null;try{s=norm(JSON.parse(r.result))}catch(x){}
+    if(!s)return fail('Not a Mashwar backup — nothing was changed.');
+    back=JSON.stringify(S);s.theme=S.theme;S=s;stale=false;
+    note='Imported '+S.people.length+' people · '+S.places.length+' places.';
+    save();render();if(!S.res||busy)solve(false);
+  };
+  r.readAsText(f);
+});
 applyTheme();render();
 if(!S.res)solve(false);
