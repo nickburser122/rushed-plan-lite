@@ -20,23 +20,31 @@ Static, dependency-free scheduler that builds a weekly facility-visit plan in th
 - Settings, each with its own strictness: back-to-back days (never / avoid / allow), near-only days (strict / prefer / off), distance favors (strict / prefer / off), gender mix (strict / prefer), max places per day (strict / prefer), visit targets (strict / prefer); plus favored class, minimal-change strength, team sizes, effort, live solve
 - Re-solving keeps the current plan as a baseline and minimizes changes; Reshuffle produces a different plan
 - When a week is impossible the best-effort plan is shown with every broken strict rule listed; unmet loose preferences sit in a collapsed list
-- Arabic text output (`اليوم: الموقع — اسم - اسم`) with copy button
+- Arabic text output (`اليوم: الموقع — اسم - اسم`) with Copy and Copy without places (`اليوم: اسم - اسم`)
+- Export / Import of the whole configuration as a JSON backup, with Undo
 - `Ctrl/Cmd + Enter` solves
 - No native widgets: custom dropdowns (keyboard: arrows, Home/End, Esc), switches, steppers and a two-tap reset
 
 ## Solver
 Simulated annealing with restarts over two variable sets (place → day, seat → person). Strict rules cost 1000 each, loose rules 45–50, distance favors 14 per step, other preferences 2–60, so a zero-conflict plan always wins when one exists.
 
+- Speed: every move is scored incrementally (only the touched places, people and days are recomputed)
+- Effort: Quick = one pass. Auto = first plan shown at once, then the worker keeps digging (ruin-and-rebuild + polish) for up to 1.2 s, or up to 6 s while strict conflicts remain. Deep = up to 5 s / 15 s. Each better plan found replaces the shown one; search stops early when it stalls
+- Worker: `js/solver.js` runs in a Web Worker; a new edit cancels the running search. Without workers it runs on the main thread capped at 0.9 s
+- Impossible weeks: before searching, seats are compared with what each pool can cover (days off, back-to-back ban, strict targets) and places with the day maxima; a shortfall is listed as a `Why:` line above the broken rules
 - Distance: a place is near / mid / far for everyone unless an "is near / is far from" rule overrides it for one person
 - Near-only days: far places are out; once any place is near for a person, only near ones count for them
 - Changing a favor, a place's distance or a rule's strictness re-solves with the minimal-change weight eased, so the preference shows up without a reshuffle
 
 ## Offline
-No CDN or third-party requests: fonts, styles and scripts are all in this repository. On the first visit `sw.js` precaches the page, CSS, both scripts and all six font files; after that the app loads and solves with no network. Online, pages and scripts are fetched network-first so updates show immediately, with the cache as fallback; fonts are served cache-first. Service workers need HTTPS or `localhost`, so offline mode does not apply when the file is opened from disk or inside a sandboxed preview frame. When adding a file, list it in `CORE` in `sw.js` and bump the `v1` cache suffix.
+No CDN or third-party requests: fonts, styles and scripts are all in this repository. On the first visit `sw.js` precaches the page, CSS, both scripts and all six font files; after that the app loads and solves with no network. Online, pages and scripts are fetched network-first so updates show immediately, with the cache as fallback; fonts are served cache-first. Service workers need HTTPS or `localhost`, so offline mode does not apply when the file is opened from disk or inside a sandboxed preview frame. When adding a file, list it in `CORE` in `sw.js` and bump the cache suffix (now `v3`).
 
 ## Storage
 `localStorage` key `mashwar.v1` (configuration, theme, last plan). No server, no tables. Plans saved by the earlier version load unchanged: places default to Mid, people to Any, rules to Strict.
 
+## Testing
+`t2.html` runs the current solver against the original one (`.tmp/old.js`) on 11 generated scenarios and prints hard conflicts / cost / time per seed to the console. Neither file is part of the app or the offline cache.
+
 ## Not implemented
-- Import / export of configurations
-- Strict / loose per person for distance favors (one global setting today)
+- Proof of optimality: the search is heuristic, so a remaining conflict without a `Why:` line is not proven unavoidable
+- `Why:` lines cover seat and day capacity only, not rule combinations

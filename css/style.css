@@ -227,6 +227,7 @@ button.chip:hover,.chip[aria-expanded=true]{transform:translateY(-1px);box-shado
 .soft summary{display:inline-flex;align-items:center;gap:.35rem;font-size:.76rem;color:var(--mute);padding:.3rem .5rem .3rem .75rem;background:var(--sunk);border-radius:999px}
 .sub{margin-top:1.1rem}
 .sub h4{font-family:var(--disp);font-size:.9rem;color:var(--ink);margin-bottom:.45rem;display:flex;align-items:center;justify-content:space-between}
+.sub h4 .cp{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem}
 .sub h4 span{font-family:'Readex Pro',system-ui,sans-serif;font-size:.74rem;font-weight:300;color:var(--mute)}
 .load ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));gap:.35rem 1rem}
 .load li{display:flex;align-items:center;gap:.5rem;font-size:.8rem}

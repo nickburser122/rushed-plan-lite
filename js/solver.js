@@ -1,10 +1,10 @@
-function solvePlan(cfg){
+function solvePlan(cfg,emit){
   const t0=Date.now(),DN=['Sat','Sun','Mon','Tue','Wed','Thu','Fri'],PN=['Clinical','Admin'];
   const set=cfg.set,P=cfg.places,M=cfg.people,nP=P.length,nM=M.length,notes=[];
   const q=s=>'\u2068'+s+'\u2069';
   const act=[],isAct=new Uint8Array(7);
   cfg.days.forEach((d,i)=>{if(d.on){act.push(i);isAct[i]=1}});
-  const done=x=>Object.assign({places:[],issues:notes,hard:notes.filter(n=>n.h).length,cost:0,changes:0,counts:{},targets:{},ms:Date.now()-t0},x);
+  const done=x=>Object.assign({places:[],issues:notes,hard:notes.filter(n=>n.h).length,cost:0,changes:0,counts:{},targets:{},ms:Date.now()-t0,lvl:0},x);
   if(!nP){notes.push({h:0,m:'Add at least one place to plan.'});return done()}
   if(!act.length){notes.push({h:1,m:'No active days this week.'});return done()}
   let sd=(cfg.seed>>>0)||1;
@@ -42,14 +42,19 @@ function solvePlan(cfg){
   });
   const nS=sPool.length;sStart.push(nS);
   const byPool=[[],[]];M.forEach((m,i)=>byPool[m.pool].push(i));
-  const tgt=new Float64Array(nM),expl=new Uint8Array(nM);
+  const tgt=new Float64Array(nM),expl=new Uint8Array(nM),hc=a=>a.filter(n=>n.h&&!n.x).length;
+  const maxV=i=>{let n=0,run=0;for(let d=0;d<7;d++){if(isAct[d]&&!(off[i]>>d&1)){run++;if(cons!==2||run&1)n++}else run=0}return expl[i]&&strictT?Math.min(n,tgt[i]):n};
   for(let k=0;k<2;k++){
     let tot=0,ex=0,na=0;
     for(let s=0;s<nS;s++)if(sPool[s]===k)tot++;
     byPool[k].forEach(i=>{if(M[i].target!=null){expl[i]=1;tgt[i]=M[i].target;ex+=M[i].target}else if(canGo[i])na++});
     const t=na?Math.max(0,(tot-ex)/na):0;
     byPool[k].forEach(i=>{if(!expl[i])tgt[i]=canGo[i]?t:0});
+    let can=0;byPool[k].forEach(i=>can+=maxV(i));
+    if(tot>can)notes.push({h:1,x:1,m:'Why: '+tot+' '+PN[k]+' seats to fill, but '+PN[k]+' people can cover at most '+can+' visit'+(can===1?'':'s')+' this week'+(cons===2?' with back-to-back days barred':'')+'.'});
   }
+  const slots=act.reduce((a,d)=>a+cap[d],0);
+  if(capS&&nP>slots)notes.push({h:1,x:1,m:'Why: '+nP+' places need a day, but the active days hold at most '+slots+'.'});
   const B=cfg.base,baseDay=new Int8Array(nP).fill(-1),baseHas=new Uint8Array(nP),baseIn=new Uint8Array(nP*nM),baseList=P.map(()=>[]);
   if(B)P.forEach((p,i)=>{
     if(B.day[p.id]==null)return;
@@ -64,58 +69,67 @@ function solvePlan(cfg){
     if(!ok)for(let s=sStart[p];s<sStart[p+1];s++)if(pinTeam[s]<0&&sPool[s]===M[a].pool){pinTeam[s]=a;lock[s]=1;ok=true;break}
     if(!ok)notes.push({h:1,m:q(M[a].name)+' cannot be pinned to '+q(P[p].name)+': no '+PN[M[a].pool]+' seat left there.'});
   });
+  const withL=M.map(()=>[]),wantL=P.map(()=>[]),nW=withP.length;
+  withP.forEach(w=>{withL[w[0]].push([w[1],w[2],w[0],w[1]]);withL[w[1]].push([w[0],w[2],w[0],w[1]])});
+  wants.forEach(w=>wantL[w[1]].push(w[0]));
   const team=new Int16Array(nS),day=new Int8Array(nP),cnt=new Int16Array(nM),dc=new Int16Array(nM*8),perDay=new Int16Array(7);
+  const pc=new Float64Array(nP),mc=new Float64Array(nM),dk=new Float64Array(7);
   const inPlace=(p,m)=>{for(let s=sStart[p];s<sStart[p+1];s++)if(team[s]===m)return true;return false};
-  function ev(R){
-    let c=0;cnt.fill(0);dc.fill(0);perDay.fill(0);
-    for(let p=0;p<nP;p++){
-      const d=day[p],s0=sStart[p],s1=sStart[p+1];let nm=0,nf=0,e0=0,e1=0;perDay[d]++;
-      for(let s=s0;s<s1;s++){
-        const m=team[s];
-        if(m<0){if(sPool[s])e1++;else e0++;continue}
-        cnt[m]++;dc[m*8+d]++;
-        if(G[m])nm++;else nf++;
-        if(off[m]>>d&1){c+=H;if(R)R.push({h:1,m:q(M[m].name)+' is off on '+DN[d]+' but placed at '+q(P[p].name)+'.'})}
-        const fb=forbid[m*nP+p];
-        if(fb){c+=fb===1?H:WL;if(R)R.push({h:fb===1?1:0,m:q(M[m].name)+(fb===1?' is barred from ':' would rather skip ')+q(P[p].name)+'.'})}
-        const v=dist[m*nP+p],fv=fav[m];
-        if(prox&&proxDay[d]&&(v===2||(v&&hasNear[m]))){c+=prox===2?H:WP;if(R)R.push({h:prox===2?1:0,m:q(P[p].name)+' is not a near place for '+q(M[m].name)+' on '+DN[d]+'.'})}
-        else c+=(v-1)*WN;
-        if(fv>=0&&v!==fv){const g=v>fv?v-fv:fv-v;c+=g*(favH[m]?H:WF);if(R)R.push({h:favH[m],m:q(M[m].name)+' favors '+DL[fv]+' places, '+q(P[p].name)+' is '+DL[v]+'.'})}
-        if(stick&&baseHas[p]&&!baseIn[p*nM+m])c+=WC;
-        for(let t=s+1;t<s1;t++){const o=team[t],bn=o>=0?ban[m*nM+o]:0;if(bn){c+=bn===1?H:WL;if(R)R.push({h:bn===1?1:0,m:q(M[m].name)+' and '+q(M[o].name)+(bn===1?' must not share ':' would rather not share ')+q(P[p].name)+'.'})}}
-      }
-      const e=e0+e1;
-      if(e){c+=e*emptyW[p];if(R)R.push({h:1,m:q(P[p].name)+' is short: '+[e0&&e0+' '+PN[0],e1&&e1+' '+PN[1]].filter(Boolean).join(' + ')+(e>1?' seats':' seat')+' empty.'})}
-      else if(s1-s0>1){
-        const g=gRule[p],lo=nm<nf?nm:nf;let gv=0;
-        if(g==='std')gv=lo>1?lo-1:1-lo;else if(g==='mix')gv=lo?0:1;else if(g==='m')gv=nf;else if(g==='f')gv=nm;
-        if(gv){c+=gv*(genS?H:WG);if(R)R.push({h:genS?1:0,m:q(P[p].name)+': gender mix not met ('+nm+'M + '+nf+'F).'})}
-      }
-      for(let w=0;w<withP.length;w++){
-        const wa=withP[w][0],wb=withP[w][1];let a=0,b=0;
-        for(let s=s0;s<s1;s++){if(team[s]===wa)a=1;else if(team[s]===wb)b=1}
-        if(a!==b){const ws=withP[w][2];c+=ws===1?H:WL;if(R)R.push({h:ws===1?1:0,m:q(M[wa].name)+' and '+q(M[wb].name)+(ws===1?' must stay together (':' would rather stay together (')+q(P[p].name)+').'})}
-      }
-      if(stick&&baseHas[p]&&baseDay[p]!==d)c+=WC*2;
+  const dupe=p=>{for(let s=sStart[p];s<sStart[p+1];s++)if(team[s]>=0)for(let t=s+1;t<sStart[p+1];t++)if(team[t]===team[s])return true;return false};
+  function pcost(p,R){
+    const d=day[p],s0=sStart[p],s1=sStart[p+1],bh=stick&&baseHas[p];let c=0,nm=0,nf=0,e0=0,e1=0;
+    for(let s=s0;s<s1;s++){
+      const m=team[s];
+      if(m<0){if(sPool[s])e1++;else e0++;continue}
+      if(G[m])nm++;else nf++;
+      if(off[m]>>d&1){c+=H;if(R)R.push({h:1,m:q(M[m].name)+' is off on '+DN[d]+' but placed at '+q(P[p].name)+'.'})}
+      const fb=forbid[m*nP+p];
+      if(fb){c+=fb===1?H:WL;if(R)R.push({h:fb===1?1:0,m:q(M[m].name)+(fb===1?' is barred from ':' would rather skip ')+q(P[p].name)+'.'})}
+      const v=dist[m*nP+p],fv=fav[m];
+      if(prox&&proxDay[d]&&(v===2||(v&&hasNear[m]))){c+=prox===2?H:WP;if(R)R.push({h:prox===2?1:0,m:q(P[p].name)+' is not a near place for '+q(M[m].name)+' on '+DN[d]+'.'})}
+      else c+=(v-1)*WN;
+      if(fv>=0&&v!==fv){const g=v>fv?v-fv:fv-v;c+=g*(favH[m]?H:WF);if(R)R.push({h:favH[m],m:q(M[m].name)+' favors '+DL[fv]+' places, '+q(P[p].name)+' is '+DL[v]+'.'})}
+      if(bh&&!baseIn[p*nM+m])c+=WC;
+      for(let t=s+1;t<s1;t++){const o=team[t],bn=o>=0?ban[m*nM+o]:0;if(bn){c+=bn===1?H:WL;if(R)R.push({h:bn===1?1:0,m:q(M[m].name)+' and '+q(M[o].name)+(bn===1?' must not share ':' would rather not share ')+q(P[p].name)+'.'})}}
+      const wl=withL[m];
+      for(let w=0;w<wl.length;w++){const e=wl[w];if(!inPlace(p,e[0])){c+=e[1]===1?H:WL;if(R)R.push({h:e[1]===1?1:0,m:q(M[e[2]].name)+' and '+q(M[e[3]].name)+(e[1]===1?' must stay together (':' would rather stay together (')+q(P[p].name)+').'})}}
     }
-    for(let i=0;i<act.length;i++){
-      const d=act[i],n=perDay[d];
-      if(n>cap[d]){c+=(capS?H:WD)*(n-cap[d]);if(R)R.push({h:capS?1:0,m:DN[d]+' holds '+n+' places, over its max of '+cap[d]+'.'})}
-      c+=WS*n*n;
+    const e=e0+e1;
+    if(e){c+=e*emptyW[p];if(R)R.push({h:1,m:q(P[p].name)+' is short: '+[e0&&e0+' '+PN[0],e1&&e1+' '+PN[1]].filter(Boolean).join(' + ')+(e>1?' seats':' seat')+' empty.'})}
+    else if(s1-s0>1){
+      const g=gRule[p],lo=nm<nf?nm:nf;let gv=0;
+      if(g==='std')gv=lo>1?lo-1:1-lo;else if(g==='mix')gv=lo?0:1;else if(g==='m')gv=nf;else if(g==='f')gv=nm;
+      if(gv){c+=gv*(genS?H:WG);if(R)R.push({h:genS?1:0,m:q(P[p].name)+': gender mix not met ('+nm+'M + '+nf+'F).'})}
     }
-    for(let m=0;m<nM;m++){
-      const b=m*8;
-      for(let d=0;d<7;d++){
-        const n=dc[b+d];if(!n)continue;
-        if(n>1){c+=H*(n-1);if(R)R.push({h:1,m:q(M[m].name)+' has '+n+' places on '+DN[d]+'.'})}
-        if(cons&&dc[b+d+1]){c+=cons===2?H:WK;if(R)R.push({h:cons===2?1:0,m:q(M[m].name)+' visits back-to-back ('+DN[d]+' → '+DN[d+1]+').'})}
-      }
-      const dv=cnt[m]-tgt[m];
-      if(expl[m]){if(dv){c+=strictT?H*(dv<0?-dv:dv):WT*dv*dv;if(R)R.push({h:strictT?1:0,m:q(M[m].name)+' gets '+cnt[m]+' visit'+(cnt[m]===1?'':'s')+', target '+tgt[m]+'.'})}}
-      else c+=WB*dv*dv;
+    if(bh&&baseDay[p]!==d)c+=WC*2;
+    const wn=wantL[p];
+    for(let w=0;w<wn.length;w++)if(!inPlace(p,wn[w])){c+=WL;if(R)R.push({h:0,m:q(M[wn[w]].name)+' would rather be at '+q(P[p].name)+'.'})}
+    return c;
+  }
+  function dcost(d,R){
+    const n=perDay[d];let c=WS*n*n;
+    if(n>cap[d]){c+=(capS?H:WD)*(n-cap[d]);if(R)R.push({h:capS?1:0,m:DN[d]+' holds '+n+' places, over its max of '+cap[d]+'.'})}
+    return c;
+  }
+  function mcost(m,R){
+    const b=m*8;let c=0;
+    for(let d=0;d<7;d++){
+      const n=dc[b+d];if(!n)continue;
+      if(n>1){c+=H*(n-1);if(R)R.push({h:1,m:q(M[m].name)+' has '+n+' places on '+DN[d]+'.'})}
+      if(cons&&dc[b+d+1]){c+=cons===2?H:WK;if(R)R.push({h:cons===2?1:0,m:q(M[m].name)+' visits back-to-back ('+DN[d]+' → '+DN[d+1]+').'})}
     }
-    for(let w=0;w<wants.length;w++)if(!inPlace(wants[w][1],wants[w][0])){c+=WL;if(R)R.push({h:0,m:q(M[wants[w][0]].name)+' would rather be at '+q(P[wants[w][1]].name)+'.'})}
+    const dv=cnt[m]-tgt[m];
+    if(expl[m]){if(dv){c+=strictT?H*(dv<0?-dv:dv):WT*dv*dv;if(R)R.push({h:strictT?1:0,m:q(M[m].name)+' gets '+cnt[m]+' visit'+(cnt[m]===1?'':'s')+', target '+tgt[m]+'.'})}}
+    else c+=WB*dv*dv;
+    return c;
+  }
+  function full(R){
+    cnt.fill(0);dc.fill(0);perDay.fill(0);
+    for(let p=0;p<nP;p++){const d=day[p];perDay[d]++;for(let s=sStart[p];s<sStart[p+1];s++){const m=team[s];if(m>=0){cnt[m]++;dc[m*8+d]++}}}
+    let c=0;
+    for(let p=0;p<nP;p++)c+=pc[p]=pcost(p,R);
+    for(let i=0;i<act.length;i++)c+=dk[act[i]]=dcost(act[i],R);
+    for(let m=0;m<nM;m++)c+=mc[m]=mcost(m,R);
     return c;
   }
   function init(ub){
@@ -136,58 +150,182 @@ function solvePlan(cfg){
   }
   const free=[];for(let s=0;s<nS;s++)if(!lock[s])free.push(s);
   const autoP=[];for(let p=0;p<nP;p++)if(fixed[p]<0)autoP.push(p);
-  const canDay=autoP.length>0&&act.length>1,nF=free.length,nA=autoP.length;
-  const N=[20000,60000,160000][set.effort-1]||60000,RS=[2,3,5][set.effort-1]||3;
-  let best=Infinity;const bestT=new Int16Array(nS),bestD=new Int8Array(nP);
-  for(let r=0;r<RS;r++){
-    const ub=stick&&r===0;init(ub);
-    let cur=ev(null);
-    if(cur<best){best=cur;bestT.set(team);bestD.set(day)}
-    if(!nF&&!canDay)break;
-    let T=ub?30:240;const al=Math.pow(.2/T,1/N);
+  const nAct=act.length,canDay=autoP.length>0&&nAct>1,nF=free.length,nA=autoP.length;
+  let tick=1,nLP=0,nLM=0,nLD=0,nU=0,cur=0,best=Infinity,lvl=0;
+  const sP=new Int32Array(nP),sM=new Int32Array(nM),sD=new Int32Array(7),lP=new Int32Array(nP),lM=new Int32Array(nM),lD=new Int32Array(7);
+  const vP=new Float64Array(nP),vM=new Float64Array(nM),vD=new Float64Array(7),uK=new Int32Array(16),uV=new Int32Array(16);
+  const bestT=new Int16Array(nS),bestD=new Int8Array(nP);
+  const tP=p=>{if(sP[p]!==tick){sP[p]=tick;lP[nLP++]=p}};
+  const tM=m=>{if(sM[m]!==tick){sM[m]=tick;lM[nLM++]=m}};
+  const tD=d=>{if(sD[d]!==tick){sD[d]=tick;lD[nLD++]=d}};
+  function rp(s,nm){
+    const om=team[s],p=sPlace[s],d=day[p];
+    if(om>=0){cnt[om]--;dc[om*8+d]--;tM(om)}
+    if(nm>=0){cnt[nm]++;dc[nm*8+d]++;tM(nm)}
+    team[s]=nm;tP(p);
+  }
+  function rm(p,nd){
+    const od=day[p];
+    for(let s=sStart[p];s<sStart[p+1];s++){const m=team[s];if(m>=0){dc[m*8+od]--;dc[m*8+nd]++;tM(m)}}
+    perDay[od]--;perDay[nd]++;tD(od);tD(nd);day[p]=nd;tP(p);
+  }
+  const put=(s,nm)=>{uK[nU]=s;uV[nU++]=team[s];rp(s,nm)};
+  const mv=(p,nd)=>{uK[nU]=~p;uV[nU++]=day[p];rm(p,nd)};
+  const end=()=>{tick++;nLP=nLM=nLD=nU=0};
+  function delta(){
+    let d=0;
+    for(let i=0;i<nLP;i++)d+=(vP[i]=pcost(lP[i],null))-pc[lP[i]];
+    for(let i=0;i<nLM;i++)d+=(vM[i]=mcost(lM[i],null))-mc[lM[i]];
+    for(let i=0;i<nLD;i++)d+=(vD[i]=dcost(lD[i],null))-dk[lD[i]];
+    return d;
+  }
+  function keep(){
+    for(let i=0;i<nLP;i++)pc[lP[i]]=vP[i];
+    for(let i=0;i<nLM;i++)mc[lM[i]]=vM[i];
+    for(let i=0;i<nLD;i++)dk[lD[i]]=vD[i];
+    end();
+  }
+  function undo(){
+    while(nU){const k=uK[--nU];if(k>=0)rp(k,uV[nU]);else rm(~k,uV[nU])}
+    end();
+  }
+  const mark=()=>{best=cur;bestT.set(team);bestD.set(day)};
+  const pick=()=>{
+    let s=free[rnd()*nF|0];
+    if(rnd()<.5){const t=free[rnd()*nF|0],a=team[s],b=team[t];if(pc[sPlace[t]]+(b<0?0:mc[b])>pc[sPlace[s]]+(a<0?0:mc[a]))s=t}
+    return s;
+  };
+  function anneal(N,T,dl){
+    const al=Math.pow(.2/T,1/N);
     for(let i=0;i<N;i++,T*=al){
-      const x=rnd();let nc;
+      if(!(i&4095)&&i&&Date.now()>dl)break;
+      const x=rnd();
       if(canDay&&(x>.86||!nF)){
         const p=autoP[rnd()*nA|0],od=day[p];
-        if(x>.94&&nA>1){
-          const p2=autoP[rnd()*nA|0],d2=day[p2];if(d2===od)continue;
-          day[p]=d2;day[p2]=od;nc=ev(null);
-          if(nc<=cur||rnd()<Math.exp((cur-nc)/T))cur=nc;else{day[p]=od;day[p2]=d2}
-        }else{
-          const nd=act[rnd()*act.length|0];if(nd===od)continue;
-          day[p]=nd;nc=ev(null);
-          if(nc<=cur||rnd()<Math.exp((cur-nc)/T))cur=nc;else day[p]=od;
-        }
+        if(x>.94&&nA>1){const p2=autoP[rnd()*nA|0],d2=day[p2];if(d2===od)continue;mv(p,d2);mv(p2,od)}
+        else{const nd=act[rnd()*nAct|0];if(nd===od)continue;mv(p,nd)}
       }else if(!nF)continue;
-      else if(x<.5){
-        const s=free[rnd()*nF|0],pl=byPool[sPool[s]],k=rnd()*(pl.length+1)|0,nm=k===pl.length?-1:pl[k],om=team[s];
-        if(nm===om||(nm>=0&&inPlace(sPlace[s],nm)))continue;
-        team[s]=nm;nc=ev(null);
-        if(nc<=cur||rnd()<Math.exp((cur-nc)/T))cur=nc;else team[s]=om;
-      }else{
-        const s=free[rnd()*nF|0],t=free[rnd()*nF|0];
+      else if(x<.46){
+        const s=pick(),pl=byPool[sPool[s]],k=rnd()*(pl.length+1)|0,nm=k===pl.length?-1:pl[k];
+        if(nm===team[s]||(nm>=0&&inPlace(sPlace[s],nm)))continue;
+        put(s,nm);
+      }else if(x<.8||!nW){
+        const s=pick(),t=free[rnd()*nF|0];
         if(sPool[s]!==sPool[t]||sPlace[s]===sPlace[t])continue;
         const a=team[s],b=team[t];
         if(a===b||(a>=0&&inPlace(sPlace[t],a))||(b>=0&&inPlace(sPlace[s],b)))continue;
-        team[s]=b;team[t]=a;nc=ev(null);
-        if(nc<=cur||rnd()<Math.exp((cur-nc)/T))cur=nc;else{team[s]=a;team[t]=b}
+        put(s,b);put(t,a);
+      }else{
+        const w=withP[rnd()*nW|0],f=rnd()<.5,m=f?w[0]:w[1],o=f?w[1]:w[0],po=M[o].pool,st=rnd()*nF|0;let s=-1,s2=-1;
+        for(let k=0;k<nF;k++){const u=free[(st+k)%nF];if(team[u]===m){s=u;break}}
+        if(s<0)continue;
+        const p=sPlace[s];
+        for(let u=sStart[p];u<sStart[p+1];u++)if(team[u]===o)s2=u;
+        if(s2<0){
+          let c=-1,n=0;
+          for(let u=sStart[p];u<sStart[p+1];u++)if(u!==s&&!lock[u]&&sPool[u]===po&&rnd()*++n<1)c=u;
+          if(c<0)continue;
+          put(c,o);
+        }else{
+          const p2=rnd()*nP|0;if(p2===p||lock[s2])continue;
+          let t1=-1,t2=-1,n=0;
+          for(let u=sStart[p2];u<sStart[p2+1];u++)if(!lock[u]&&sPool[u]===sPool[s]&&rnd()*++n<1)t1=u;
+          n=0;
+          for(let u=sStart[p2];u<sStart[p2+1];u++)if(u!==t1&&!lock[u]&&sPool[u]===po&&rnd()*++n<1)t2=u;
+          if(t1<0||t2<0)continue;
+          const a=team[t1],b=team[t2];
+          put(s,a);put(s2,b);put(t1,m);put(t2,o);
+          if(dupe(p)||dupe(p2)){undo();continue}
+        }
       }
-      if(cur<best){best=cur;bestT.set(team);bestD.set(day)}
+      const d=delta();
+      if(d<=0||rnd()<Math.exp(-d/T)){keep();cur+=d;if(cur<best-1e-7)mark()}else undo();
     }
   }
-  team.set(bestT);day.set(bestD);
-  const R=[],cost=ev(R);
-  let changes=0;
-  if(B)for(let p=0;p<nP;p++)if(baseHas[p]){
-    if(baseDay[p]!==day[p])changes++;
-    for(let s=sStart[p];s<sStart[p+1];s++)if(team[s]>=0&&!baseIn[p*nM+team[s]])changes++;
+  const gain=()=>{const d=delta();if(d<-1e-7){keep();cur+=d;return true}undo();return false};
+  function polish(dl){
+    for(let g=0,imp=true;imp&&g<6;g++){
+      imp=false;
+      for(let i=0;i<nF;i++){
+        if(!(i&7)&&Date.now()>dl)return;
+        const s=free[i],p=sPlace[s],pl=byPool[sPool[s]];
+        for(let k=-1;k<pl.length;k++){
+          const nm=k<0?-1:pl[k];
+          if(nm===team[s]||(nm>=0&&inPlace(p,nm)))continue;
+          put(s,nm);if(gain())imp=true;
+        }
+        for(let j=i+1;j<nF;j++){
+          const t=free[j],p2=sPlace[t];
+          if(sPool[s]!==sPool[t]||p2===p)continue;
+          const a=team[s],b=team[t];
+          if(a===b||(a>=0&&inPlace(p2,a))||(b>=0&&inPlace(p,b)))continue;
+          put(s,b);put(t,a);if(gain())imp=true;
+        }
+      }
+      if(canDay)for(let i=0;i<nA;i++){
+        const p=autoP[i];
+        for(let k=0;k<nAct;k++){if(act[k]===day[p])continue;mv(p,act[k]);if(gain())imp=true}
+        for(let j=i+1;j<nA;j++){
+          const p2=autoP[j],d1=day[p],d2=day[p2];
+          if(d1===d2)continue;
+          mv(p,d2);mv(p2,d1);if(gain())imp=true;
+        }
+      }
+    }
   }
-  const counts={},targets={};
-  M.forEach((m,i)=>{counts[m.id]=cnt[i];targets[m.id]=Math.round(tgt[i]*10)/10});
-  const issues=notes.concat(R).sort((a,b)=>b.h-a.h);
-  return{
-    places:P.map((p,i)=>{const t=[],pl=[];for(let s=sStart[i];s<sStart[i+1];s++){t.push(team[s]<0?null:M[team[s]].id);pl.push(sPool[s])}return{id:p.id,day:day[i],team:t,pools:pl}}),
-    issues,hard:issues.filter(n=>n.h).length,cost:Math.round(cost),changes,counts,targets,ms:Date.now()-t0
-  };
+  function ruin(){
+    const th=best>=H?H:40;
+    for(let p=0;p<nP;p++){
+      let hot=pc[p]>=th;
+      for(let s=sStart[p];!hot&&s<sStart[p+1];s++)if(team[s]>=0&&mc[team[s]]>=th)hot=true;
+      if(rnd()>(hot?.7:.12))continue;
+      for(let s=sStart[p];s<sStart[p+1];s++)if(!lock[s])team[s]=-1;
+      for(let s=sStart[p];s<sStart[p+1];s++)if(!lock[s]){const pl=byPool[sPool[s]];if(!pl.length)continue;const m=pl[rnd()*pl.length|0];if(!inPlace(p,m))team[s]=m}
+      if(canDay&&fixed[p]<0&&rnd()<.4)day[p]=act[rnd()*nAct|0];
+    }
+  }
+  function stage(runs,N,dl){
+    for(let i=0;i<runs.length;i++){
+      const k=runs[i];
+      if(k>1){team.set(bestT);day.set(bestD);if(k===3){full(null);ruin()}}else init(k===0);
+      cur=full(null);
+      if(cur<best)mark();
+      if(nF||canDay)anneal(N,[30,240,45,110][k],dl);
+      if(Date.now()>dl)break;
+    }
+    team.set(bestT);day.set(bestD);cur=full(null);
+    polish(dl);
+    mark();
+  }
+  function out(){
+    team.set(bestT);day.set(bestD);
+    const R=[],cost=full(R);
+    let changes=0;
+    if(B)for(let p=0;p<nP;p++)if(baseHas[p]){
+      if(baseDay[p]!==day[p])changes++;
+      for(let s=sStart[p];s<sStart[p+1];s++)if(team[s]>=0&&!baseIn[p*nM+team[s]])changes++;
+    }
+    const counts={},targets={};
+    M.forEach((m,i)=>{counts[m.id]=cnt[i];targets[m.id]=Math.round(tgt[i]*10)/10});
+    const issues=notes.concat(R).sort((a,b)=>b.h-a.h);
+    return{
+      places:P.map((p,i)=>{const t=[],pl=[];for(let s=sStart[i];s<sStart[i+1];s++){t.push(team[s]<0?null:M[team[s]].id);pl.push(sPool[s])}return{id:p.id,day:day[i],team:t,pools:pl}}),
+      issues,hard:hc(issues),cost:Math.round(cost),changes,counts,targets,ms:Date.now()-t0,lvl,inc:Math.round(best)
+    };
+  }
+  const Nq=Math.min(400000,Math.max(60000,2500*(nF+2*nA))),eff=(set.effort|0)||2,nh=hc(notes);
+  stage(stick?[0,1]:[1,1],Nq,Infinity);
+  let res=out(),stall=0,sent=Infinity;
+  while(eff>1&&(nF||canDay)&&lvl<40){
+    const bad=res.hard>nh,lim=cfg.budget||(bad?[0,6000,15000]:[0,1200,5000])[eff-1];
+    if(stall>=(bad?3:2)+(eff===3?2:0)||Date.now()-t0>=lim)break;
+    if(emit&&best<sent-1e-6){sent=best;res.part=1;emit(res)}
+    lvl++;
+    const b0=best;
+    stage(lvl&1?[3,stick?0:1]:[3,2],Nq*(bad?3:1.5),t0+lim);
+    stall=best<b0-1e-6?0:stall+1;
+    res=out();
+  }
+  return res;
 }
-if(typeof document==='undefined'&&typeof self!=='undefined')self.onmessage=e=>self.postMessage(solvePlan(e.data));
+if(typeof document==='undefined'&&typeof self!=='undefined')self.onmessage=e=>self.postMessage(solvePlan(e.data,r=>self.postMessage(r)));

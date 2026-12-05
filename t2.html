@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><body>
+<script src=".tmp/old.js"></script>
+<script>window.oldSolve=solvePlan</script>
+<script src="js/solver.js"></script>
+<script>
+const SET={favor:'bal',cons:2,prox:2,proxDays:[5],favD:1,gender:'std',genS:1,cap:2,capS:1,strictT:0,stab:2,effort:2,team:{main:[2,2],con:[2,1]}};
+function RG(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function mk(o){
+  const r=RG(o.seed||1),people=[],places=[],rules=[];
+  for(let i=0;i<o.nc+o.na;i++)people.push({id:'m'+i,name:'P'+i,pool:i<o.nc?0:1,g:i%2?'m':'f',fav:r()<(o.fav||0)?['near','mid','far'][r()*3|0]:'any',favS:null,target:null,on:true,off:r()<(o.off||0)?[1+(r()*5|0)]:[]});
+  for(let i=0;i<o.nm+o.ncon;i++)places.push({id:'p'+i,name:'L'+i,type:i<o.nm?'main':'con',dist:['near','mid','far'][r()*3|0],day:-1,gender:'def',c:null,a:null});
+  const T=['pin','ban','not','with','near','far','ban','not'];
+  for(let i=0;i<(o.rules||0);i++){const t=T[r()*8|0],a=people[r()*people.length|0].id,b=t==='not'||t==='with'?people[r()*people.length|0].id:places[r()*places.length|0].id;if(a!==b)rules.push({a,t,b,s:r()<(o.strict==null?.6:o.strict)?1:0})}
+  return{days:[0,1,2,3,4,5,6].map(d=>({on:d>0&&d<6,cap:null})),places,people,rules,set:Object.assign({},SET,o.set||{}),seed:7,base:null,ease:0};
+}
+function verify(cfg,res){
+  if(res.places.some(p=>p.team.includes(null)))return'n/a';
+  const c=JSON.parse(JSON.stringify(cfg));
+  c.places.forEach(p=>{p.day=res.places.find(x=>x.id===p.id).day});
+  res.places.forEach(x=>x.team.forEach(m=>c.rules.push({a:m,t:'pin',b:x.id,s:1})));
+  return oldSolve(c).cost;
+}
+function go(name,cfg,seeds){
+  let s='';
+  for(let k=1;k<=seeds;k++){
+    const c=JSON.parse(JSON.stringify(cfg));c.seed=k*7;
+    const o=oldSolve(JSON.parse(JSON.stringify(c))),n=solvePlan(c),v=verify(c,n);
+    s+=' ['+o.hard+'/'+o.cost+'/'+o.ms+'ms > '+n.hard+'/'+n.cost+'/'+n.ms+'ms L'+n.lvl+(v==='n/a'||v===n.cost?'':' MISMATCH '+v)+']';
+  }
+  console.log(name+s);
+}
+const deep=o=>Object.assign(o,{set:Object.assign({},o.set,{effort:3})});
+go('default',mk({nm:2,ncon:3,nc:5,na:5}),2);
+go('default+rules',mk({nm:2,ncon:3,nc:5,na:5,rules:6,off:.3,fav:.3,seed:3}),3);
+go('medium',mk({nm:4,ncon:8,nc:16,na:12,rules:14,off:.3,fav:.4,seed:5,set:{cap:3}}),2);
+go('medium-mix',mk({nm:4,ncon:8,nc:16,na:12,rules:20,off:.4,fav:.4,seed:9,set:{cap:3,gender:'mix'}}),2);
+go('tightA',mk({nm:3,ncon:5,nc:9,na:6,rules:14,off:.6,seed:21,strict:.9}),2);
+go('tightB',mk({nm:3,ncon:5,nc:8,na:5,rules:18,off:.7,fav:.5,seed:33,strict:1,set:{favD:2}}),2);
+go('tightC',mk({nm:4,ncon:6,nc:11,na:8,rules:24,off:.6,fav:.3,seed:41,strict:.8}),2);
+go('withs',mk({nm:3,ncon:6,nc:12,na:9,rules:26,off:.3,seed:55,strict:.7,set:{cap:3}}),2);
+go('large',mk({nm:15,ncon:30,nc:60,na:40,rules:40,off:.3,fav:.3,seed:11,set:{cap:9}}),1);
+go('xl',mk({nm:20,ncon:40,nc:70,na:50,rules:60,off:.3,fav:.3,seed:13,set:{cap:12}}),1);
+const Bm=mk({nm:4,ncon:8,nc:16,na:12,rules:14,off:.3,fav:.4,seed:5,set:{cap:3}}),rb=solvePlan(JSON.parse(JSON.stringify(Bm)));
+const C=JSON.parse(JSON.stringify(Bm));
+C.base={day:Object.fromEntries(rb.places.map(p=>[p.id,p.day])),team:Object.fromEntries(rb.places.map(p=>[p.id,p.team.filter(Boolean)]))};
+C.people[0].off=[1,2,3];C.rules.push({a:'m3',t:'ban',b:'p0',s:1});
+go('resolve',C,2);
+const rc=solvePlan(JSON.parse(JSON.stringify(C)));
+console.log('resolve changes '+rc.changes+' vs old '+oldSolve(JSON.parse(JSON.stringify(C))).changes);
+const parts=[];const rd=solvePlan(deep(mk({nm:2,ncon:3,nc:5,na:5})),r=>parts.push(r.part));
+console.log('deep default cost '+rd.cost+' '+rd.ms+'ms L'+rd.lvl+' partials '+parts.length+' part flag '+rd.part);
+const rs=solvePlan(mk({nm:3,ncon:3,nc:2,na:2,set:{cap:1}}));
+console.log('short hard '+rs.hard+' '+rs.ms+'ms L'+rs.lvl+' :: '+rs.issues.filter(i=>i.x).map(i=>i.m).join(' | '));
+const pp=[];const rt=solvePlan(mk({nm:3,ncon:5,nc:8,na:5,rules:18,off:.7,fav:.5,seed:33,strict:1,set:{favD:2}}),r=>pp.push(r.hard+'/'+r.cost));
+console.log('tightB partials '+pp.join(' ')+' final '+rt.hard+'/'+rt.cost+' '+rt.ms+'ms');
+console.log('DONE');
+</script>

@@ -34,11 +34,11 @@ function norm(x){
   const pid=new Set(people.map(p=>p.id)),lid=new Set(places.map(p=>p.id)),d=Array.isArray(s.days)?s.days:[],z=s.set&&typeof s.set==='object'?s.set:{},t=z.team&&typeof z.team==='object'?z.team:{};
   const tm=k=>[0,1].map(i=>int(Array.isArray(t[k])?t[k][i]:null,0,99,g.team[k][i]));
   const rules=(Array.isArray(s.rules)?s.rules:[]).filter(r=>r&&Object.hasOwn(VERB,r.t)&&pid.has(r.a)&&r.a!==r.b&&(r.t==='not'||r.t==='with'?pid:lid).has(r.b)).map(r=>SOFT[r.t]?{a:r.a,t:r.t,b:r.b,s:r.s===0?0:1}:{a:r.a,t:r.t,b:r.b});
-  const r=s.res,res=r&&Array.isArray(r.places)&&Array.isArray(r.issues)&&r.places.every(x=>x&&lid.has(x.id)&&int(x.day,0,6,-1)>=0&&Array.isArray(x.team)&&Array.isArray(x.pools)&&x.team.length===x.pools.length&&x.team.every(m=>m==null||pid.has(m)))?{places:r.places.map(x=>({id:x.id,day:x.day,team:x.team.map(m=>m==null?null:m),pools:x.pools.map(v=>v===1?1:0)})),issues:r.issues.filter(i=>i&&typeof i.m==='string').map(i=>({h:i.h?1:0,m:i.m.slice(0,300)})),hard:0,cost:fin(r.cost),changes:0,counts:Object.fromEntries(people.map(p=>[p.id,fin((r.counts||{})[p.id])])),targets:Object.fromEntries(people.map(p=>[p.id,fin((r.targets||{})[p.id])])),ms:fin(r.ms)}:null;
-  if(res)res.hard=res.issues.filter(i=>i.h).length;
+  const r=s.res,res=r&&Array.isArray(r.places)&&Array.isArray(r.issues)&&r.places.every(x=>x&&lid.has(x.id)&&int(x.day,0,6,-1)>=0&&Array.isArray(x.team)&&Array.isArray(x.pools)&&x.team.length===x.pools.length&&x.team.every(m=>m==null||pid.has(m)))?{places:r.places.map(x=>({id:x.id,day:x.day,team:x.team.map(m=>m==null?null:m),pools:x.pools.map(v=>v===1?1:0)})),issues:r.issues.filter(i=>i&&typeof i.m==='string').map(i=>({h:i.h?1:0,x:i.x?1:0,m:i.m.slice(0,300)})),hard:0,cost:fin(r.cost),changes:0,counts:Object.fromEntries(people.map(p=>[p.id,fin((r.counts||{})[p.id])])),targets:Object.fromEntries(people.map(p=>[p.id,fin((r.targets||{})[p.id])])),ms:fin(r.ms)}:null;
+  if(res)res.hard=res.issues.filter(i=>i.h&&!i.x).length;
   return{v:1,nid:Math.max(int(s.nid,1,1e9,1),...[...ids].map(v=>/^x\d{1,8}$/.test(v)?+v.slice(1)+1:1)),theme:'system',seed:int(s.seed,1,1e9,7),live:s.live!==false,days:f.days.map((y,i)=>d[i]&&typeof d[i]==='object'?{on:!!d[i].on,cap:nn(d[i].cap)}:y),places,people,rules,set:{favor:pk(z.favor,['bal','main','con'],g.favor),cons:int(z.cons,0,2,g.cons),prox:int(z.prox,0,2,g.prox),proxDays:Array.isArray(z.proxDays)?dset(z.proxDays):g.proxDays,favD:int(z.favD,0,2,g.favD),gender:pk(z.gender,Object.keys(GEN).filter(k=>k!=='def'),g.gender),genS:z.genS===0?0:1,cap:int(z.cap,1,99,g.cap),capS:z.capS===0?0:1,strictT:z.strictT===1?1:0,stab:int(z.stab,0,2,g.stab),effort:int(z.effort,1,3,g.effort),team:{main:tm('main'),con:tm('con')}},res};
 }
-let S=load(),rb={a:'',t:'pin',b:'',s:1},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={},saved=true,back='',note='';
+let S=load(),rb={a:'',t:'pin',b:'',s:1},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={},saved=true,back='',note='',job=0,deep=false,eased=0;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saved=true}catch(e){saved=false}};
 const nid=()=>'x'+S.nid++;
 const person=id=>S.people.find(p=>p.id===id),place=id=>S.places.find(p=>p.id===id);
@@ -86,14 +86,14 @@ ${row('Visit targets','How firmly personal targets are held',sset('strictT',SP,s
 ${row('Favor class','Its seats are filled first when people run short',sset('favor',[['bal','Balanced'],['main','Main'],['con','Contracted']],s.favor))}
 ${row('Keep changes minimal','How hard a re-solve sticks to the current plan',sset('stab',[[0,'Off'],[1,'Light'],[2,'Strong']],s.stab))}
 ${row('Team size','Clinical + Admin seats per class',`<span class="mini">Main</span>${tm('main',0,'c')}${tm('main',1,'a')}<span class="mini">Contracted</span>${tm('con',0,'c')}${tm('con',1,'a')}`)}
-${row('Effort','More search for harder weeks',sset('effort',[[1,'Quick'],[2,'Normal'],[3,'Deep']],s.effort))}
+${row('Effort','Auto digs deeper by itself when conflicts remain · Deep always does',sset('effort',[[1,'Quick'],[2,'Auto'],[3,'Deep']],s.effort))}
 ${row('Live solve','Re-solve automatically as you edit',sw('live',S.live,'','Live solve'))}
 <div class="srow"><button type="button" class="btn ghost sm" data-act="reset">Reset everything</button></div></details>
 <div class="data"><span class="sv${saved?'':' bad'}"><i></i>${esc(note||(saved?'Saved in this browser':'Not saved — this browser blocks storage, export to keep a copy'))}</span><span class="dbtn">${back?'<button type="button" class="btn ghost sm" data-act="undo">Undo</button>':''}<button type="button" class="btn ghost sm" data-act="exp">${I.down}Export</button><button type="button" class="btn ghost sm" data-act="imp">${I.up}Import</button></span></div>`;
 }
-function planText(){
+function planText(np){
   const r=S.res;if(!r)return'';
-  return r.places.filter(x=>place(x.id)).sort((a,b)=>a.day-b.day).map(x=>`${DA[x.day]}: ${place(x.id).name} — ${x.team.map(m=>m&&person(m)?person(m).name.trim():'؟').join(' - ')}`).join('\n');
+  return r.places.filter(x=>place(x.id)).sort((a,b)=>a.day-b.day).map(x=>`${DA[x.day]}: ${np?'':place(x.id).name+' — '}${x.team.map(m=>m&&person(m)?person(m).name.trim():'؟').join(' - ')}`).join('\n');
 }
 function rResult(){
   const el=$('#result'),r=S.res,fl=flash;flash=null;
@@ -108,12 +108,12 @@ function rResult(){
   const seats=pl.reduce((a,x)=>a+x.team.length,0),li=i=>`<li class="${i.h?'h':'s'}" dir="ltr">${esc(i.m)}</li>`,hard=r.issues.filter(i=>i.h),loose=r.issues.filter(i=>!i.h);
   const loadH=S.people.filter(p=>p.name.trim()).map(p=>{const ds=new Set(pl.filter(x=>x.team.includes(p.id)).map(x=>x.day)),c=r.counts[p.id]||0,t=r.targets[p.id];return`<li class="p${p.pool}${p.on?'':' out'}"><bdi>${esc(p.name)}</bdi><span class="pips">${act.map(d=>`<i class="${ds.has(d)?'v':!p.on||p.off.includes(d)?'o':''}" title="${DN[d]}"></i>`).join('')}</span><b>${c}<small> / ${t??0}</small></b></li>`}).join('');
   el.innerHTML=`<div class="rhead"><h2>Plan<i lang="ar">الخطة</i></h2><button type="button" class="btn ghost sm" data-act="shuffle" title="Try a different valid plan">Reshuffle</button></div>
-<div class="status${r.hard?' bad':''}"><b>${r.hard?r.hard+' conflict'+(r.hard>1?'s':'')+' · best effort':loose.length?'Strict rules satisfied':'All rules satisfied'}</b>${stale?'<em>inputs changed — press Solve</em>':''}<span>${pl.length} places · ${seats} seats · ${r.ms} ms${r.changes?' · '+r.changes+' change'+(r.changes>1?'s':''):''}</span></div>
+<div class="status${r.hard?' bad':''}"><b>${r.hard?r.hard+' conflict'+(r.hard>1?'s':'')+' · best effort':loose.length?'Strict rules satisfied':'All rules satisfied'}</b>${stale?'<em>inputs changed — press Solve</em>':deep?'<em>searching deeper…</em>':''}<span>${pl.length} places · ${seats} seats · ${r.ms} ms${r.lvl?' · deep '+r.lvl:''}${r.changes?' · '+r.changes+' change'+(r.changes>1?'s':''):''}</span></div>
 ${days.map(dayH).join('')}
 ${hard.length?`<ul class="issues">${hard.map(li).join('')}</ul>`:''}
 ${loose.length?`<details class="soft" id="softd"${openSoft?' open':''}><summary>${loose.length} loose preference${loose.length>1?'s':''} not met</summary><ul class="issues">${loose.map(li).join('')}</ul></details>`:''}
 <div class="sub load"><h4>Load <span>visits / target</span></h4><ul>${loadH}</ul></div>
-<div class="sub"><h4>Text plan <button type="button" class="btn ghost sm" data-act="copy">Copy</button></h4><pre id="out" dir="rtl">${esc(planText())}</pre></div>`;
+<div class="sub"><h4>Text plan <span class="cp"><button type="button" class="btn ghost sm" data-act="copy">Copy</button><button type="button" class="btn ghost sm" data-act="copy" data-np="1" title="Same lines without the place names">Copy without places</button></span></h4><pre id="out" dir="rtl">${esc(planText())}</pre></div>`;
 }
 function render(){
   const a=document.activeElement,id=focusId||(a&&a.id),q=!id&&a&&a.dataset&&a.dataset.act?Object.entries(a.dataset).map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join(''):'';focusId='';
@@ -131,13 +131,13 @@ function addRule(a,t,b,s){
   S.rules.push(r);
 }
 const dropRules=id=>{S.rules=S.rules.filter(r=>r.a!==id&&r.b!==id)};
-function run(c){
+function run(c,part){
   return new Promise(res=>{
-    const sync=()=>setTimeout(()=>res(solvePlan(c)),20);
+    const sync=()=>setTimeout(()=>res(solvePlan(Object.assign(c,{budget:900}))),20);
     if(noW)return sync();
     try{
       worker=worker||new Worker('js/solver.js');
-      worker.onmessage=e=>res(e.data);
+      worker.onmessage=e=>{if(e.data.part)part(e.data);else res(e.data)};
       worker.onerror=e=>{if(e.preventDefault)e.preventDefault();noW=true;worker=null;sync()};
       worker.postMessage(c);
     }catch(e){noW=true;sync()}
@@ -145,16 +145,23 @@ function run(c){
 }
 function solve(anew){
   clearTimeout(timer);
-  if(busy){queued=true;return}
-  busy=true;stale=false;$('#go').classList.add('busy');
-  const old=S.res&&S.res.places.length?S.res:null,ease=soft?1:0;soft=false;
+  const cut=busy;
+  if(cut){if(!worker){queued=true;return}worker.terminate();worker=null}
+  const id=++job;
+  busy=true;deep=false;stale=false;$('#go').classList.add('busy');
+  const old=S.res&&S.res.places.length?S.res:null,ease=soft||(cut&&eased)?1:0;soft=false;eased=ease;
   const base=!anew&&old?{day:Object.fromEntries(old.places.map(p=>[p.id,p.day])),team:Object.fromEntries(old.places.map(p=>[p.id,p.team.filter(Boolean)]))}:null;
-  run({days:S.days,places:S.places,people:S.people.filter(p=>p.name.trim()),rules:S.rules,set:S.set,seed:S.seed,base,ease}).then(r=>{
-    flash=base?new Set(old.places.flatMap(p=>p.team.map(m=>p.id+':'+m))):null;
-    S.res=r;busy=false;save();rResult();
-    console.info('[mashwar] '+(r.hard?r.hard+' conflicts':'all strict rules satisfied')+' · cost '+r.cost+' · '+r.ms+' ms\n'+planText());
+  const show=(r,p)=>{
+    if(id!==job)return;
+    delete r.part;
+    flash=base?new Set(old.places.flatMap(x=>x.team.map(m=>x.id+':'+m))):null;
+    S.res=r;deep=p;busy=p;save();rResult();
+    console.info('[mashwar] '+(p?'first pass · ':'')+(r.hard?r.hard+' conflicts':'all strict rules satisfied')+' · cost '+r.cost+' · '+r.ms+' ms · level '+r.lvl+(p?'':'\n'+planText()));
+    if(p)return;
+    eased=0;
     if(queued){queued=false;solve(false)}
-  });
+  };
+  run({days:S.days,places:S.places,people:S.people.filter(p=>p.name.trim()),rules:S.rules,set:S.set,seed:S.seed,base,ease},r=>show(r,true)).then(r=>show(r,false));
 }
 function queue(){clearTimeout(timer);if(S.live)timer=setTimeout(()=>solve(false),280);else stale=true}
 function commit(){save();queue();if(held)pend=true;else setTimeout(render,0)}
@@ -239,8 +246,8 @@ const A={
     F[f](b.dataset,d.v,null);
   },
   copy(d,b){
-    const t=planText();
-    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>{const r=document.createRange();r.selectNodeContents($('#out'));const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy')}).then(()=>{b.textContent='Copied';setTimeout(()=>{b.textContent='Copy'},1200)});
+    const t=planText(d.np==='1'),l=b.textContent;
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}).then(()=>{b.textContent='Copied';setTimeout(()=>{if(b.isConnected)b.textContent=l},1200)});
     return false;
   }
 };
