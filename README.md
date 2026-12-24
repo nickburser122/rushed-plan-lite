@@ -12,6 +12,10 @@ Static, dependency-free scheduler that builds a weekly facility-visit plan in th
 - Brand mark (favicon + header): an M drawn as a route between two stops; tapping it in the header returns to the top of the page
 
 ## Features
+- Add visit: pick a day, a class and any people. "Fill the rest" lets the solver complete the team, "Only these people" keeps exactly the chosen team. Chosen people are pinned, the day is fixed, an off day is switched on and the day's max is raised if needed
+- Make the most of the days: Strict / Prefer / Off (default Prefer), spreads visits so every active day gets one where possible
+- Max visits per person: 2 by default, stepper in People and field in Settings, optional max per person. A higher personal visits target replaces it. When it causes a shortage the plan offers a one-tap raise if that would cover the seats
+- Route header: one stop per active day with its number of visits
 - Week: switch days on/off, per-day max places (blank = global default)
 - Places: count per class (Main / Contracted), Near · Mid · Far toggle, fixed or automatic day, gender mix and seat counts per place
 - People: pool, gender, target visits, off days, in/out for the week, general favor (Any · Near · Mid · Far)
@@ -28,6 +32,8 @@ Static, dependency-free scheduler that builds a weekly facility-visit plan in th
 ## Solver
 Simulated annealing with restarts over two variable sets (place → day, seat → person). Strict rules cost 1000 each, loose rules 45–50, distance favors 14 per step, other preferences 2–60, so a zero-conflict plan always wins when one exists.
 
+- Exact repair: after annealing, one place at a time, and pairs of places on deeper levels, are re-solved by bounded exhaustive search over days and people
+- Proof: a lower bound on the cost is computed first; a plan that reaches it is marked "proven best" and the search stops
 - Speed: every move is scored incrementally (only the touched places, people and days are recomputed)
 - Effort: Quick = one pass. Auto = first plan shown at once, then the worker keeps digging (ruin-and-rebuild + polish) for up to 1.2 s, or up to 6 s while strict conflicts remain. Deep = up to 5 s / 15 s. Each better plan found replaces the shown one; search stops early when it stalls
 - Worker: `js/solver.js` runs in a Web Worker; a new edit cancels the running search. Without workers it runs on the main thread capped at 0.9 s
@@ -37,14 +43,14 @@ Simulated annealing with restarts over two variable sets (place → day, seat �
 - Changing a favor, a place's distance or a rule's strictness re-solves with the minimal-change weight eased, so the preference shows up without a reshuffle
 
 ## Offline
-No CDN or third-party requests: fonts, styles and scripts are all in this repository. On the first visit `sw.js` precaches the page, CSS, both scripts and all six font files; after that the app loads and solves with no network. Online, pages and scripts are fetched network-first so updates show immediately, with the cache as fallback; fonts are served cache-first. Service workers need HTTPS or `localhost`, so offline mode does not apply when the file is opened from disk or inside a sandboxed preview frame. When adding a file, list it in `CORE` in `sw.js` and bump the cache suffix (now `v3`).
+No CDN or third-party requests: fonts, styles and scripts are all in this repository. On the first visit `sw.js` precaches the page, CSS, both scripts and all six font files; after that the app loads and solves with no network. Online, pages and scripts are fetched network-first so updates show immediately, with the cache as fallback; fonts are served cache-first. Service workers need HTTPS or `localhost`, so offline mode does not apply when the file is opened from disk or inside a sandboxed preview frame. When adding a file, list it in `CORE` in `sw.js` and bump the cache suffix (now `v4`).
 
 ## Storage
 `localStorage` key `mashwar.v1` (configuration, theme, last plan). No server, no tables. Plans saved by the earlier version load unchanged: places default to Mid, people to Any, rules to Strict.
 
 ## Testing
-`t2.html` runs the current solver against the original one (`.tmp/old.js`) on 11 generated scenarios and prints hard conflicts / cost / time per seed to the console. Neither file is part of the app or the offline cache.
+Open `t2.html` and read the console: it compares the solver with exhaustive enumeration on small weeks, then checks day spreading, the visit max, added visits and larger weeks. It is not part of the app or the offline cache.
 
 ## Not implemented
-- Proof of optimality: the search is heuristic, so a remaining conflict without a `Why:` line is not proven unavoidable
+- Proof for every week: without the "proven best" label the plan is the best one found, and a remaining conflict without a `Why:` line is not proven unavoidable
 - `Why:` lines cover seat and day capacity only, not rule combinations

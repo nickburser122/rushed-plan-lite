@@ -13,9 +13,10 @@ function solvePlan(cfg,emit){
   const cons=set.cons|0,prox=set.prox|0,strictT=!!set.strictT,favD=set.favD==null?1:set.favD|0,genS=set.genS!==0,capS=set.capS!==0,DV={near:0,mid:1,far:2},DL=['near','mid','far'];
   const mi={},pi={};M.forEach((m,i)=>mi[m.id]=i);P.forEach((p,i)=>pi[p.id]=i);
   const cap=cfg.days.map(d=>d.cap==null?set.cap:d.cap);
+  const WI=[0,90,H][set.fill|0]||0,spare=Math.max(0,act.filter(d=>cap[d]>0).length-nP),maxS=set.maxS!==0,topV=set.maxV==null?99:set.maxV;
+  const limAt=(m,v)=>m.max!=null?m.max:m.target!=null?Math.max(m.target,v):v,lim=M.map(m=>limAt(m,topV));
   const G=M.map(m=>m.g==='m'?1:0);
   const off=M.map(m=>{let b=0;for(let d=0;d<7;d++)if(!m.on||m.off.indexOf(d)>=0)b|=1<<d;return b});
-  const canGo=M.map((m,i)=>act.some(d=>!(off[i]>>d&1)));
   const proxDay=new Uint8Array(7);(set.proxDays||[]).forEach(d=>proxDay[d]=1);
   const forbid=new Uint8Array(nM*nP),dist=new Int8Array(nM*nP),ban=new Uint8Array(nM*nM),hasNear=new Uint8Array(nM),withP=[],pins=[],wants=[];
   for(let m=0;m<nM;m++)for(let p=0;p<nP;p++)dist[m*nP+p]=DV[P[p].dist]==null?1:DV[P[p].dist];
@@ -43,16 +44,18 @@ function solvePlan(cfg,emit){
   const nS=sPool.length;sStart.push(nS);
   const byPool=[[],[]];M.forEach((m,i)=>byPool[m.pool].push(i));
   const tgt=new Float64Array(nM),expl=new Uint8Array(nM),hc=a=>a.filter(n=>n.h&&!n.x).length;
-  const maxV=i=>{let n=0,run=0;for(let d=0;d<7;d++){if(isAct[d]&&!(off[i]>>d&1)){run++;if(cons!==2||run&1)n++}else run=0}return expl[i]&&strictT?Math.min(n,tgt[i]):n};
+  const room=(i,v)=>{let n=0,run=0;for(let d=0;d<7;d++){if(isAct[d]&&!(off[i]>>d&1)){run++;if(cons!==2||run&1)n++}else run=0}if(maxS)n=Math.min(n,limAt(M[i],v));return expl[i]&&strictT?Math.min(n,tgt[i]):n};
+  const seats=[0,0],reach=(k,v)=>byPool[k].reduce((a,i)=>a+room(i,v),0);let short=false,need=0;
   for(let k=0;k<2;k++){
-    let tot=0,ex=0,na=0;
-    for(let s=0;s<nS;s++)if(sPool[s]===k)tot++;
-    byPool[k].forEach(i=>{if(M[i].target!=null){expl[i]=1;tgt[i]=M[i].target;ex+=M[i].target}else if(canGo[i])na++});
-    const t=na?Math.max(0,(tot-ex)/na):0;
-    byPool[k].forEach(i=>{if(!expl[i])tgt[i]=canGo[i]?t:0});
-    let can=0;byPool[k].forEach(i=>can+=maxV(i));
-    if(tot>can)notes.push({h:1,x:1,m:'Why: '+tot+' '+PN[k]+' seats to fill, but '+PN[k]+' people can cover at most '+can+' visit'+(can===1?'':'s')+' this week'+(cons===2?' with back-to-back days barred':'')+'.'});
+    let ex=0;
+    for(let s=0;s<nS;s++)if(sPool[s]===k)seats[k]++;
+    byPool[k].forEach(i=>{if(M[i].target!=null){expl[i]=1;tgt[i]=M[i].target;ex+=M[i].target}});
+    const au=byPool[k].filter(i=>!expl[i]).map(i=>[room(i,topV),i]).sort((a,b)=>a[0]-b[0]),tot=seats[k];let left=tot-ex;
+    au.forEach(([r,i],j)=>{const t=Math.max(0,Math.min(r,left/(au.length-j)));tgt[i]=t;left-=t});
+    const can=reach(k,topV),lw=[cons===2&&'back-to-back days barred',maxS&&topV<99&&'a max of '+topV+' visits each'].filter(Boolean).join(' and ');
+    if(tot>can){short=true;notes.push({h:1,x:1,m:'Why: '+tot+' '+PN[k]+' seats to fill, but '+PN[k]+' people can cover at most '+can+' visit'+(can===1?'':'s')+' this week'+(lw?' with '+lw:'')+'.'})}
   }
+  if(short&&maxS)for(let v=topV+1;v<8&&!need;v++)if(reach(0,v)>=seats[0]&&reach(1,v)>=seats[1])need=v;
   const slots=act.reduce((a,d)=>a+cap[d],0);
   if(capS&&nP>slots)notes.push({h:1,x:1,m:'Why: '+nP+' places need a day, but the active days hold at most '+slots+'.'});
   const B=cfg.base,baseDay=new Int8Array(nP).fill(-1),baseHas=new Uint8Array(nP),baseIn=new Uint8Array(nP*nM),baseList=P.map(()=>[]);
@@ -108,6 +111,7 @@ function solvePlan(cfg,emit){
   }
   function dcost(d,R){
     const n=perDay[d];let c=WS*n*n;
+    if(!n&&cap[d]>0)c+=WI;
     if(n>cap[d]){c+=(capS?H:WD)*(n-cap[d]);if(R)R.push({h:capS?1:0,m:DN[d]+' holds '+n+' places, over its max of '+cap[d]+'.'})}
     return c;
   }
@@ -121,12 +125,15 @@ function solvePlan(cfg,emit){
     const dv=cnt[m]-tgt[m];
     if(expl[m]){if(dv){c+=strictT?H*(dv<0?-dv:dv):WT*dv*dv;if(R)R.push({h:strictT?1:0,m:q(M[m].name)+' gets '+cnt[m]+' visit'+(cnt[m]===1?'':'s')+', target '+tgt[m]+'.'})}}
     else c+=WB*dv*dv;
+    const ov=cnt[m]-lim[m];
+    if(ov>0){c+=ov*(maxS?H:WG);if(R)R.push({h:maxS?1:0,m:q(M[m].name)+' gets '+cnt[m]+' visits, over the max of '+lim[m]+'.'})}
     return c;
   }
   function full(R){
     cnt.fill(0);dc.fill(0);perDay.fill(0);
     for(let p=0;p<nP;p++){const d=day[p];perDay[d]++;for(let s=sStart[p];s<sStart[p+1];s++){const m=team[s];if(m>=0){cnt[m]++;dc[m*8+d]++}}}
-    let c=0;
+    let c=-WI*spare;
+    if(R&&WI){const idle=act.filter(d=>!perDay[d]&&cap[d]>0);if(idle.length>spare)R.push({h:WI===H?1:0,m:'Left without a visit: '+idle.map(d=>DN[d]).join(', ')+'.'})}
     for(let p=0;p<nP;p++)c+=pc[p]=pcost(p,R);
     for(let i=0;i<act.length;i++)c+=dk[act[i]]=dcost(act[i],R);
     for(let m=0;m<nM;m++)c+=mc[m]=mcost(m,R);
@@ -273,6 +280,89 @@ function solvePlan(cfg,emit){
       }
     }
   }
+  const okSeat=(m,p,d)=>{const v=dist[m*nP+p];return!(off[m]>>d&1)&&forbid[m*nP+p]!==1&&!(prox===2&&proxDay[d]&&(v===2||(v&&hasNear[m])))&&!(favH[m]&&fav[m]>=0&&v!==fav[m])};
+  const okMan=(m,d)=>{const b=m*8+d;return!dc[b]&&!(cons===2&&(dc[b+1]||(d&&dc[b-1])))&&!(maxS&&cnt[m]>=lim[m])&&!(strictT&&expl[m]&&cnt[m]>=tgt[m])};
+  function repack(ps,dl,top){
+    const L=[],D=ps.map(p=>day[p]),hole=cur>=900,K=ps.length>1?7:12;
+    ps.forEach(p=>{for(let s=sStart[p];s<sStart[p+1];s++)if(!lock[s])L.push(s)});
+    const T=L.map(s=>team[s]);
+    L.forEach(s=>{if(team[s]>=0)rp(s,-1)});
+    const C=byPool.map(a=>a.length<=K+2?a:a.map(m=>[cnt[m]-tgt[m]+rnd()*1.5-(T.includes(m)?5:0),m]).sort((x,y)=>x[0]-y[0]).slice(0,K).map(x=>x[1]));
+    let bd=-1e-7,bT=null,bD=null,n=0,stop=false;
+    const seat=(i,from)=>{
+      if(stop)return;
+      if(!(++n&127)&&(n>top||Date.now()>dl)){stop=true;return}
+      if(i===L.length){const d=delta();if(d<bd){bd=d;bT=L.map(s=>team[s]);bD=ps.map(p=>day[p])}return}
+      const s=L[i],p=sPlace[s],d=day[p],c=C[sPool[s]],nx=i+1<L.length&&sPlace[L[i+1]]===p&&sPool[L[i+1]]===sPool[s];
+      for(let j=from;j<c.length;j++){
+        const m=c[j];if(!okMan(m,d)||!okSeat(m,p,d))continue;
+        rp(s,m);seat(i+1,nx?j+1:0);rp(s,-1);
+      }
+      if(hole)seat(i+1,nx?from:0);
+    };
+    const when=i=>{
+      if(stop)return;
+      if(i===ps.length){if(!hole&&capS&&ps.some(p=>perDay[day[p]]>cap[day[p]]))return;seat(0,0);return}
+      const p=ps[i];
+      if(fixed[p]>=0||!canDay){when(i+1);return}
+      const st=rnd()*nAct|0;
+      for(let k=0;k<nAct;k++){const nd=act[(st+k)%nAct];if(nd!==day[p])rm(p,nd);when(i+1)}
+      if(day[p]!==D[i])rm(p,D[i]);
+    };
+    when(0);
+    if(bT){
+      ps.forEach((p,i)=>{if(day[p]!==bD[i])rm(p,bD[i])});
+      L.forEach((s,i)=>{if(bT[i]>=0)rp(s,bT[i])});
+      cur+=delta();keep();return true;
+    }
+    L.forEach((s,i)=>{if(T[i]>=0)rp(s,T[i])});end();return false;
+  }
+  function refine(dl,two){
+    for(let imp=true;imp;){
+      imp=false;
+      for(let p=0;p<nP;p++){if(Date.now()>dl)return;if(repack([p],dl,30000))imp=true}
+      if(!two||imp)continue;
+      const pr=[];for(let p=0;p<nP;p++)for(let o=p+1;o<nP;o++)pr.push([p,o]);
+      for(let i=pr.length-1;i>0;i--){const j=rnd()*(i+1)|0,t=pr[i];pr[i]=pr[j];pr[j]=t}
+      for(const x of pr){if(Date.now()>dl)return;if(repack(x,dl,40000)){imp=true;break}}
+    }
+  }
+  function floor(){
+    const TH=450;let lb=-WI*spare;
+    for(let p=0;p<nP;p++){
+      let mn=Infinity;
+      (fixed[p]>=0?[fixed[p]]:act).forEach(d=>{
+        const one=m=>{
+          const v=dist[m*nP+p],fb=forbid[m*nP+p],fv=fav[m];let c=(off[m]>>d&1?H:0)+(fb?fb===1?H:WL:0);
+          c+=prox&&proxDay[d]&&(v===2||(v&&hasNear[m]))?prox===2?H:WP:(v-1)*WN;
+          if(fv>=0)c+=Math.abs(v-fv)*(favH[m]?H:WF);
+          return c+(stick&&baseHas[p]&&!baseIn[p*nM+m]?WC:0);
+        };
+        const n=[0,0];let c=stick&&baseHas[p]&&baseDay[p]!==d?WC*2:0;
+        for(let s=sStart[p];s<sStart[p+1];s++)if(lock[s])c+=one(pinTeam[s]);else n[sPool[s]]++;
+        for(let k=0;k<2;k++){
+          const l=byPool[k].map(one).sort((a,b)=>a-b),e=emptyW[p]-TH;
+          for(let j=0;j<n[k];j++)c+=j<l.length?Math.min(l[j],e):e;
+        }
+        if(c<mn)mn=c;
+      });
+      lb+=mn;
+    }
+    const f=(m,n)=>{const v=n-tgt[m];return(expl[m]?strictT?H*Math.abs(v):WT*v*v:WB*v*v)+Math.max(0,n-lim[m])*(maxS?H:WG)};
+    for(let k=0;k<2;k++){
+      const n=byPool[k].map(m=>{lb+=f(m,0);return 0});
+      for(let j=0;j<seats[k];j++){
+        let g=TH,w=-1;
+        byPool[k].forEach((m,i)=>{const x=f(m,n[i]+1)-f(m,n[i]);if(x<g){g=x;w=i}});
+        lb+=g;if(w>=0)n[w]++;
+      }
+    }
+    const g=(d,n)=>WS*n*n+(!n&&cap[d]>0?WI:0)+Math.max(0,n-cap[d])*(capS?H:WD),ld=new Int16Array(7);
+    for(let p=0;p<nP;p++)if(fixed[p]>=0)ld[fixed[p]]++;
+    for(let j=0;j<nA;j++){let b=act[0],v=Infinity;act.forEach(d=>{const x=g(d,ld[d]+1)-g(d,ld[d]);if(x<v){v=x;b=d}});ld[b]++}
+    act.forEach(d=>{lb+=g(d,ld[d])});
+    return lb+1e-6;
+  }
   function ruin(){
     const th=best>=H?H:40;
     for(let p=0;p<nP;p++){
@@ -284,7 +374,7 @@ function solvePlan(cfg,emit){
       if(canDay&&fixed[p]<0&&rnd()<.4)day[p]=act[rnd()*nAct|0];
     }
   }
-  function stage(runs,N,dl){
+  function stage(runs,N,dl,two){
     for(let i=0;i<runs.length;i++){
       const k=runs[i];
       if(k>1){team.set(bestT);day.set(bestD);if(k===3){full(null);ruin()}}else init(k===0);
@@ -295,6 +385,7 @@ function solvePlan(cfg,emit){
     }
     team.set(bestT);day.set(bestD);cur=full(null);
     polish(dl);
+    refine(Math.min(dl,Date.now()+(two?500:200)),two);
     mark();
   }
   function out(){
@@ -310,19 +401,19 @@ function solvePlan(cfg,emit){
     const issues=notes.concat(R).sort((a,b)=>b.h-a.h);
     return{
       places:P.map((p,i)=>{const t=[],pl=[];for(let s=sStart[i];s<sStart[i+1];s++){t.push(team[s]<0?null:M[team[s]].id);pl.push(sPool[s])}return{id:p.id,day:day[i],team:t,pools:pl}}),
-      issues,hard:hc(issues),cost:Math.round(cost),changes,counts,targets,ms:Date.now()-t0,lvl,inc:Math.round(best)
+      issues,hard:hc(issues),cost:Math.round(cost),changes,counts,targets,ms:Date.now()-t0,lvl,need,opt:best<=LB?1:0
     };
   }
-  const Nq=Math.min(400000,Math.max(60000,2500*(nF+2*nA))),eff=(set.effort|0)||2,nh=hc(notes);
+  const Nq=Math.min(400000,Math.max(60000,2500*(nF+2*nA))),eff=(set.effort|0)||2,nh=hc(notes),LB=floor();
   stage(stick?[0,1]:[1,1],Nq,Infinity);
   let res=out(),stall=0,sent=Infinity;
-  while(eff>1&&(nF||canDay)&&lvl<40){
+  while(eff>1&&best>LB&&(nF||canDay)&&lvl<40){
     const bad=res.hard>nh,lim=cfg.budget||(bad?[0,6000,15000]:[0,1200,5000])[eff-1];
     if(stall>=(bad?3:2)+(eff===3?2:0)||Date.now()-t0>=lim)break;
     if(emit&&best<sent-1e-6){sent=best;res.part=1;emit(res)}
     lvl++;
     const b0=best;
-    stage(lvl&1?[3,stick?0:1]:[3,2],Nq*(bad?3:1.5),t0+lim);
+    stage(lvl&1?[3,stick?0:1]:[3,2],Nq*(bad?3:1.5),t0+lim,true);
     stall=best<b0-1e-6?0:stall+1;
     res=out();
   }

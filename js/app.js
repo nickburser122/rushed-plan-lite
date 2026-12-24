@@ -13,10 +13,10 @@ const I={x:sv('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'),chev:sv('<path d="M4 6.5
 
 function fresh(){
   let n=1;const id=()=>'x'+n++;
-  const people=[['شوقي',0,'m'],['ميسرة',0,'m'],['اسماء',0,'f'],['مريم',0,'f'],['حمودين',0,'m'],['لبني',1,'f'],['اباظة',1,'m'],['شلتوت',1,'m'],['اماني',1,'f'],['غادة',1,'f']].map(([name,pool,g])=>({id:id(),name,pool,g,fav:'any',favS:null,target:null,on:true,off:[]}));
+  const people=[['شوقي',0,'m'],['ميسرة',0,'m'],['اسماء',0,'f'],['مريم',0,'f'],['حمودين',0,'m'],['لبني',1,'f'],['اباظة',1,'m'],['شلتوت',1,'m'],['اماني',1,'f'],['غادة',1,'f']].map(([name,pool,g])=>({id:id(),name,pool,g,fav:'any',favS:null,target:null,max:null,on:true,off:[]}));
   const mk=(type,i)=>({id:id(),name:TA[type]+' '+i,type,dist:'mid',day:-1,gender:'def',c:null,a:null});
   const places=[mk('main',1),mk('main',2),mk('con',1),mk('con',2),mk('con',3)];
-  return{v:1,nid:n,theme:'system',seed:7,live:true,days:DN.map((_,d)=>({on:d>0&&d<6,cap:null})),places,people,rules:[],set:{favor:'bal',cons:2,prox:2,proxDays:[5],favD:1,gender:'std',genS:1,cap:2,capS:1,strictT:0,stab:2,effort:2,team:{main:[2,2],con:[2,1]}},res:null};
+  return{v:1,nid:n,theme:'system',seed:7,live:true,days:DN.map((_,d)=>({on:d>0&&d<6,cap:null})),places,people,rules:[],set:{favor:'bal',cons:2,prox:2,proxDays:[5],favD:1,gender:'std',genS:1,cap:2,capS:1,strictT:0,stab:2,effort:2,fill:1,maxV:2,maxS:1,team:{main:[2,2],con:[2,1]}},res:null};
 }
 function load(){
   try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1&&s.people&&s.places){const f=fresh();s.set={...f.set,...s.set,team:{...f.set.team,...((s.set||{}).team||{})}};return s}}catch(e){}
@@ -30,15 +30,15 @@ function norm(x){
   const ok=v=>!!v&&typeof v.id==='string'&&/^[\w-]{1,24}$/.test(v.id)&&!ids.has(v.id)&&!!ids.add(v.id);
   const dset=v=>[...new Set((Array.isArray(v)?v:[]).filter(d=>int(d,0,6,-1)>=0))];
   const places=s.places.filter(ok).slice(0,60).map(p=>({id:p.id,name:str(p.name)||'?',type:p.type==='con'?'con':'main',dist:pk(p.dist,dl,'mid'),day:int(p.day,-1,6,-1),gender:pk(p.gender,Object.keys(GEN),'def'),c:nn(p.c),a:nn(p.a)})).sort((a,b)=>(a.type==='con')-(b.type==='con'));
-  const people=s.people.filter(ok).slice(0,120).map(p=>({id:p.id,name:str(p.name),pool:p.pool===1?1:0,g:p.g==='f'?'f':'m',fav:pk(p.fav,['any'].concat(dl),'any'),favS:p.favS===0||p.favS===1?p.favS:null,target:nn(p.target),on:p.on!==false,off:dset(p.off)}));
+  const people=s.people.filter(ok).slice(0,120).map(p=>({id:p.id,name:str(p.name),pool:p.pool===1?1:0,g:p.g==='f'?'f':'m',fav:pk(p.fav,['any'].concat(dl),'any'),favS:p.favS===0||p.favS===1?p.favS:null,target:nn(p.target),max:nn(p.max),on:p.on!==false,off:dset(p.off)}));
   const pid=new Set(people.map(p=>p.id)),lid=new Set(places.map(p=>p.id)),d=Array.isArray(s.days)?s.days:[],z=s.set&&typeof s.set==='object'?s.set:{},t=z.team&&typeof z.team==='object'?z.team:{};
   const tm=k=>[0,1].map(i=>int(Array.isArray(t[k])?t[k][i]:null,0,99,g.team[k][i]));
   const rules=(Array.isArray(s.rules)?s.rules:[]).filter(r=>r&&Object.hasOwn(VERB,r.t)&&pid.has(r.a)&&r.a!==r.b&&(r.t==='not'||r.t==='with'?pid:lid).has(r.b)).map(r=>SOFT[r.t]?{a:r.a,t:r.t,b:r.b,s:r.s===0?0:1}:{a:r.a,t:r.t,b:r.b});
   const r=s.res,res=r&&Array.isArray(r.places)&&Array.isArray(r.issues)&&r.places.every(x=>x&&lid.has(x.id)&&int(x.day,0,6,-1)>=0&&Array.isArray(x.team)&&Array.isArray(x.pools)&&x.team.length===x.pools.length&&x.team.every(m=>m==null||pid.has(m)))?{places:r.places.map(x=>({id:x.id,day:x.day,team:x.team.map(m=>m==null?null:m),pools:x.pools.map(v=>v===1?1:0)})),issues:r.issues.filter(i=>i&&typeof i.m==='string').map(i=>({h:i.h?1:0,x:i.x?1:0,m:i.m.slice(0,300)})),hard:0,cost:fin(r.cost),changes:0,counts:Object.fromEntries(people.map(p=>[p.id,fin((r.counts||{})[p.id])])),targets:Object.fromEntries(people.map(p=>[p.id,fin((r.targets||{})[p.id])])),ms:fin(r.ms)}:null;
   if(res)res.hard=res.issues.filter(i=>i.h&&!i.x).length;
-  return{v:1,nid:Math.max(int(s.nid,1,1e9,1),...[...ids].map(v=>/^x\d{1,8}$/.test(v)?+v.slice(1)+1:1)),theme:'system',seed:int(s.seed,1,1e9,7),live:s.live!==false,days:f.days.map((y,i)=>d[i]&&typeof d[i]==='object'?{on:!!d[i].on,cap:nn(d[i].cap)}:y),places,people,rules,set:{favor:pk(z.favor,['bal','main','con'],g.favor),cons:int(z.cons,0,2,g.cons),prox:int(z.prox,0,2,g.prox),proxDays:Array.isArray(z.proxDays)?dset(z.proxDays):g.proxDays,favD:int(z.favD,0,2,g.favD),gender:pk(z.gender,Object.keys(GEN).filter(k=>k!=='def'),g.gender),genS:z.genS===0?0:1,cap:int(z.cap,1,99,g.cap),capS:z.capS===0?0:1,strictT:z.strictT===1?1:0,stab:int(z.stab,0,2,g.stab),effort:int(z.effort,1,3,g.effort),team:{main:tm('main'),con:tm('con')}},res};
+  return{v:1,nid:Math.max(int(s.nid,1,1e9,1),...[...ids].map(v=>/^x\d{1,8}$/.test(v)?+v.slice(1)+1:1)),theme:'system',seed:int(s.seed,1,1e9,7),live:s.live!==false,days:f.days.map((y,i)=>d[i]&&typeof d[i]==='object'?{on:!!d[i].on,cap:nn(d[i].cap)}:y),places,people,rules,set:{favor:pk(z.favor,['bal','main','con'],g.favor),cons:int(z.cons,0,2,g.cons),prox:int(z.prox,0,2,g.prox),proxDays:Array.isArray(z.proxDays)?dset(z.proxDays):g.proxDays,favD:int(z.favD,0,2,g.favD),gender:pk(z.gender,Object.keys(GEN).filter(k=>k!=='def'),g.gender),genS:z.genS===0?0:1,cap:int(z.cap,1,99,g.cap),capS:z.capS===0?0:1,strictT:z.strictT===1?1:0,stab:int(z.stab,0,2,g.stab),effort:int(z.effort,1,3,g.effort),fill:int(z.fill,0,2,g.fill),maxV:int(z.maxV,1,99,g.maxV),maxS:z.maxS===0?0:1,team:{main:tm('main'),con:tm('con')}},res};
 }
-let S=load(),rb={a:'',t:'pin',b:'',s:1},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={},saved=true,back='',note='',job=0,deep=false,eased=0;
+let S=load(),rb={a:'',t:'pin',b:'',s:1},VB={open:false,name:'',type:'main',day:1,who:[],fill:1},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={},saved=true,back='',note='',job=0,deep=false,eased=0;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saved=true}catch(e){saved=false}};
 const nid=()=>'x'+S.nid++;
 const person=id=>S.people.find(p=>p.id===id),place=id=>S.places.find(p=>p.id===id);
@@ -63,8 +63,8 @@ function rPlaces(){
 }
 function rPeople(){
   const act=S.days.map((d,i)=>d.on?i:-1).filter(i=>i>=0);
-  const row=p=>{const at=`data-id="${p.id}"`,fs=p.favS==null?S.set.favD===2:p.favS===1;return`<li class="item${p.on?'':' out'}"><div class="r1"><button type="button" class="gen ${p.g}" data-act="gen" ${at} title="Switch gender" aria-label="${p.g==='m'?'Man':'Woman'}">${I[p.g]}</button><input id="nm_${p.id}" class="grow name" dir="auto" placeholder="name" value="${esc(p.name)}" data-f="name" ${at} aria-label="Name"><label class="mini" title="Target visits for this plan">visits${num('tg_'+p.id,'target',p.target,'auto',at,14)}</label><button type="button" class="ic" data-act="pool" ${at} title="Move to ${PN[1-p.pool]}" aria-label="Move to ${PN[1-p.pool]}">${I.swap}</button>${sw('pon',p.on,at,'In this week')}<button type="button" class="x" data-act="del" ${at} aria-label="Remove person">${I.x}</button></div><div class="r2"><span class="fv"><span class="lab">off</span><span class="offs">${act.map(d=>`<button type="button" data-act="off" ${at} data-d="${d}" aria-pressed="${p.off.includes(d)}" title="${DN[d]} ${p.off.includes(d)?'off':'available'}">${DN[d].slice(0,2)}</button>`).join('')}</span></span><span class="fv"><span class="lab">favors</span>${seg('fav',FAV,p.fav||'any',at,'dist sm')}${p.fav&&p.fav!=='any'&&S.set.favD?`<button type="button" class="tgl" data-act="favs" ${at} aria-pressed="${fs}" title="Switch strict / loose">${fs?'strict':'loose'}</button>`:''}</span></div></li>`};
-  $('#people').innerHTML=head(3,'People','visits · days off · favor, strict or loose')+[0,1].map(k=>{const l=S.people.filter(p=>p.pool===k);return`<div class="grp p${k}"><h3><i></i>${PN[k]}<span>${l.length}</span><button type="button" class="ic" data-act="padd" data-q="${k}">${I.plus}add</button></h3><ul>${l.map(row).join('')}</ul></div>`}).join('');
+  const row=p=>{const at=`data-id="${p.id}"`,fs=p.favS==null?S.set.favD===2:p.favS===1;return`<li class="item${p.on?'':' out'}"><div class="r1"><button type="button" class="gen ${p.g}" data-act="gen" ${at} title="Switch gender" aria-label="${p.g==='m'?'Man':'Woman'}">${I[p.g]}</button><input id="nm_${p.id}" class="grow name" dir="auto" placeholder="name" value="${esc(p.name)}" data-f="name" ${at} aria-label="Name"><button type="button" class="ic" data-act="pool" ${at} title="Move to ${PN[1-p.pool]}" aria-label="Move to ${PN[1-p.pool]}">${I.swap}</button>${sw('pon',p.on,at,'In this week')}<button type="button" class="x" data-act="del" ${at} aria-label="Remove person">${I.x}</button></div><div class="r2"><span class="fv"><span class="lab">off</span><span class="offs">${act.map(d=>`<button type="button" data-act="off" ${at} data-d="${d}" aria-pressed="${p.off.includes(d)}" title="${DN[d]} ${p.off.includes(d)?'off':'available'}">${DN[d].slice(0,2)}</button>`).join('')}</span></span><span class="fv"><span class="lab">favors</span>${seg('fav',FAV,p.fav||'any',at,'dist sm')}${p.fav&&p.fav!=='any'&&S.set.favD?`<button type="button" class="tgl" data-act="favs" ${at} aria-pressed="${fs}" title="Switch strict / loose">${fs?'strict':'loose'}</button>`:''}</span><span class="fv"><label class="mini" title="Target visits for this plan">visits${num('tg_'+p.id,'target',p.target,'auto',at,14)}</label><label class="mini" title="Most visits this person can get · blank uses the shared max">max${num('mx_'+p.id,'pmax',p.max,p.target!=null?Math.max(p.target,S.set.maxV):S.set.maxV,at,14)}</label></span></div></li>`};
+  $('#people').innerHTML=head(3,'People','days off · favor · visits and max')+`<div class="steps"><div class="step"><span>Max visits each</span><button type="button" data-act="mv" data-v="-1" aria-label="Lower max visits">${I.minus}</button><b>${S.set.maxV}</b><button type="button" data-act="mv" data-v="1" aria-label="Raise max visits">${I.plus}</button></div></div>`+[0,1].map(k=>{const l=S.people.filter(p=>p.pool===k);return`<div class="grp p${k}"><h3><i></i>${PN[k]}<span>${l.length}</span><button type="button" class="ic" data-act="padd" data-q="${k}">${I.plus}add</button></h3><ul>${l.map(row).join('')}</ul></div>`}).join('');
 }
 function rRules(){
   const pp=S.people.filter(p=>p.name.trim()),lv=rb.t!=='near'&&rb.t!=='far',o=l=>l.map(x=>[x.id,x.name]);
@@ -77,6 +77,8 @@ function rSet(){
   const s=S.set,row=(l,h,c)=>`<div class="srow"><div><b>${l}</b><small>${h}</small></div><div class="sctl">${c}</div></div>`;
   const tm=(t,i,cls)=>`<label class="mini ${cls}">${cls.toUpperCase()}${num('tm_'+t+i,'team',s.team[t][i],0,`data-t="${t}" data-i="${i}"`)}</label>`;
   $('#settings').innerHTML=`<details id="setd"${open?' open':''}><summary>${head(5,'Settings','how strict each rule is · tilt the solver')}</summary>
+${row('Make the most of the days','Spread visits so every active day gets one · 5 visits over 5 days, or over 4 if only 4 are on',sset('fill',[[2,'Strict'],[1,'Prefer'],[0,'Off']],s.fill))}
+${row('Max visits per person','Shared by everyone · a person’s own max, or a higher visits target, replaces it',num('setmax','setmax',s.maxV,2,'',14)+sset('maxS',SP,s.maxS))}
 ${row('Back-to-back days','Same person on two days in a row',sset('cons',[[2,'Never'],[1,'Avoid'],[0,'Allow']],s.cons))}
 ${row('Near-only days','Far places are out on these days · once any place is near, only near ones count',sset('prox',[[2,'Strict'],[1,'Prefer'],[0,'Off']],s.prox)+`<span class="pick">${DN.map((x,d)=>`<button type="button" data-act="proxd" data-d="${d}" aria-pressed="${s.proxDays.includes(d)}">${x.slice(0,2)}</button>`).join('')}</span>`)}
 ${row('Distance favors','Default for everyone · tap a person’s strict / loose tag to set their own',sset('favD',[[2,'Strict'],[1,'Prefer'],[0,'Off']],s.favD))}
@@ -95,20 +97,40 @@ function planText(np){
   const r=S.res;if(!r)return'';
   return r.places.filter(x=>place(x.id)).sort((a,b)=>a.day-b.day).map(x=>`${DA[x.day]}: ${np?'':place(x.id).name+' — '}${x.team.map(m=>m&&person(m)?person(m).name.trim():'؟').join(' - ')}`).join('\n');
 }
+function rVisit(){
+  const el=$('#visit'),V=VB;el.hidden=!V.open;if(!V.open){el.innerHTML='';return}
+  V.who=V.who.filter(id=>{const p=person(id);return p&&p.on&&!p.off.includes(V.day)});
+  const n=[0,1].map(k=>V.who.filter(id=>person(id).pool===k).length),left=[0,1].map(k=>Math.max(0,S.set.team[V.type][k]-n[k]));
+  const grp=k=>{const l=S.people.filter(p=>p.pool===k&&p.on&&p.name.trim());return l.length?`<div class="vgrp p${k}"><h4>${PN[k]}</h4><div class="chips">${l.map(p=>{const o=p.off.includes(V.day);return`<button type="button" class="chip p${k}" data-act="vwho" data-id="${p.id}" aria-pressed="${V.who.includes(p.id)}"${o?` disabled title="Off on ${DN[V.day]}"`:''}>${I[p.g]}<bdi>${esc(p.name)}</bdi></button>`}).join('')}</div></div>`:''};
+  const fills=[0,1].filter(k=>left[k]).map(k=>left[k]+' '+PN[k]).join(' + ');
+  const sum=V.fill?(fills?(V.who.length?V.who.length+' chosen, the':'The')+' solver adds '+fills+'.':'The team is complete.'):V.who.length?'Exactly '+V.who.length+(V.who.length>1?' people':' person')+', nobody added.':'Choose at least one person.';
+  el.innerHTML=`<div class="vhead"><h2>Add a visit<i lang="ar">زيارة</i></h2><button type="button" class="x" data-act="vclose" aria-label="Close">${I.x}</button></div>
+<div class="vrow"><input id="vname" class="grow" dir="auto" maxlength="80" placeholder="Place name" value="${esc(V.name)}" aria-label="Place name">${seg('vtype',Object.entries(TN),V.type)}</div>
+<div class="vdays" role="group" aria-label="Day">${DN.map((x,d)=>`<button type="button" data-act="vday" data-d="${d}" class="${S.days[d].on?'':'idle'}" aria-pressed="${d===V.day}"${S.days[d].on?'':' title="Off this week · adding a visit switches it on"'}>${x}</button>`).join('')}</div>
+${grp(0)}${grp(1)}
+<div class="vrow">${seg('vfill',[[1,'Fill the rest'],[0,'Only these people']],V.fill)}</div>
+<div class="vfoot"><p>${sum}${S.days[V.day].on?'':' '+DN[V.day]+' will be switched on.'}</p><button type="button" class="btn pri" data-act="vadd"${V.fill||V.who.length?'':' disabled'}>Add to ${DN[V.day]}</button></div>`;
+}
+const vre=b=>{rVisit();const n=$('#visit').querySelector(Object.entries(b.dataset).map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join(''));if(n)n.focus({preventScroll:true});return false};
+function route(pl,act){
+  const n=act.length,pt=act.map((d,i)=>[(i+.5)*100/n,i%2?26:58]);
+  return`<div class="route"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${pt.map(([x,y],i)=>{if(!i)return`M${x} ${y}`;const [a,b]=pt[i-1],m=(a+x)/2;return`C${m} ${b} ${m} ${y} ${x} ${y}`}).join('')}"/></svg>${act.map((d,i)=>{const k=pl.filter(x=>x.day===d).length;return`<div class="stop${k?' on':''}" style="left:${pt[i][0]}%;top:${pt[i][1]}%" title="${k} visit${k===1?'':'s'} on ${DN[d]}"><b>${k}</b><span>${DN[d]}</span></div>`}).join('')}</div>`;
+}
 function rResult(){
   const el=$('#result'),r=S.res,fl=flash;flash=null;
   if(anchor&&el.contains(anchor))shut();
   $('#go').classList.toggle('busy',busy);
-  const pl=r?r.places.filter(x=>place(x.id)):[];
-  if(!pl.length){el.innerHTML=`<div class="rhead"><h2>Plan<i lang="ar">الخطة</i></h2></div><p class="hint">${r&&r.issues.length?esc(r.issues[0].m):busy?'Solving…':'Press Solve to build this week.'}</p>`;return}
-  const days=[...new Set(pl.map(x=>x.day))].sort((a,b)=>a-b),act=S.days.map((d,i)=>d.on?i:-1).filter(i=>i>=0);
+  const pl=r?r.places.filter(x=>place(x.id)):[],bar=s=>`<div class="rhead"><h2>Plan<i lang="ar">الخطة</i></h2><div class="ract">${s?'<button type="button" class="btn line" data-act="shuffle" title="Try a different valid plan">Reshuffle</button>':''}<button type="button" class="btn amb" id="addv" data-act="vopen">${I.plus}Add visit</button></div></div>`;
+  if(!pl.length){el.innerHTML=`<div class="hero">${bar(false)}</div><p class="hint">${r&&r.issues.length?esc(r.issues[0].m):busy?'Solving…':'Press Solve to build this week.'}</p>`;return}
+  const act=S.days.map((d,i)=>d.on?i:-1).filter(i=>i>=0),days=[...new Set(act.concat(pl.map(x=>x.day)))].sort((a,b)=>a-b);
   const pinned=(m,p)=>S.rules.some(k=>k.t==='pin'&&k.s!==0&&k.a===m&&k.b===p);
   const chip=(x,m,k)=>{const p=m&&person(m);if(!p)return`<span class="chip empty">${PN[x.pools[k]]} seat</span>`;return`<button type="button" class="chip p${p.pool}${pinned(m,x.id)?' pin':''}${fl&&!fl.has(x.id+':'+m)?' new':''}" data-act="chip" data-p="${x.id}" data-m="${m}" aria-haspopup="menu" aria-expanded="false">${I[p.g]}<bdi>${esc(p.name)}</bdi></button>`};
-  const dayH=d=>`<section class="rday${S.set.prox&&S.set.proxDays.includes(d)?' prox':''}"><h3><b>${DN[d]}</b><span>${DA[d]}</span></h3><div class="rps">${pl.filter(x=>x.day===d).map(x=>{const p=place(x.id),fx=p.day===d,ds=p.dist||'mid';return`<article class="rplace ${p.type}"><header><i class="mark"></i><bdi>${esc(p.name)}</bdi><span class="tag">${TN[p.type]}</span>${ds==='mid'?'':`<span class="tag ${ds}">${ds}</span>`}<button type="button" class="ic" data-act="fixday" data-id="${p.id}" data-d="${d}" aria-pressed="${fx}" title="${fx?'Day is fixed — tap to free it':'Keep this place on this day'}">${fx?I.pin+'day fixed':'fix day'}</button></header><div class="chips">${x.team.map((m,k)=>chip(x,m,k)).join('')}</div></article>`}).join('')}</div></section>`;
+  const dayH=d=>`<section class="rday${S.set.prox&&S.set.proxDays.includes(d)?' prox':''}"><h3><b>${DN[d]}</b><span>${DA[d]}</span><button type="button" class="plus" data-act="vopen" data-d="${d}" title="Add a visit on ${DN[d]}" aria-label="Add a visit on ${DN[d]}">${I.plus}</button></h3><div class="rps">${pl.some(x=>x.day===d)?'':'<p class="idle">No visit</p>'}${pl.filter(x=>x.day===d).map(x=>{const p=place(x.id),fx=p.day===d,ds=p.dist||'mid';return`<article class="rplace ${p.type}"><header><i class="mark"></i><bdi>${esc(p.name)}</bdi><span class="tag">${TN[p.type]}</span>${ds==='mid'?'':`<span class="tag ${ds}">${ds}</span>`}<button type="button" class="ic" data-act="fixday" data-id="${p.id}" data-d="${d}" aria-pressed="${fx}" title="${fx?'Day is fixed — tap to free it':'Keep this place on this day'}">${fx?I.pin+'day fixed':'fix day'}</button></header><div class="chips">${x.team.map((m,k)=>chip(x,m,k)).join('')}</div></article>`}).join('')}</div></section>`;
   const seats=pl.reduce((a,x)=>a+x.team.length,0),li=i=>`<li class="${i.h?'h':'s'}" dir="ltr">${esc(i.m)}</li>`,hard=r.issues.filter(i=>i.h),loose=r.issues.filter(i=>!i.h);
   const loadH=S.people.filter(p=>p.name.trim()).map(p=>{const ds=new Set(pl.filter(x=>x.team.includes(p.id)).map(x=>x.day)),c=r.counts[p.id]||0,t=r.targets[p.id];return`<li class="p${p.pool}${p.on?'':' out'}"><bdi>${esc(p.name)}</bdi><span class="pips">${act.map(d=>`<i class="${ds.has(d)?'v':!p.on||p.off.includes(d)?'o':''}" title="${DN[d]}"></i>`).join('')}</span><b>${c}<small> / ${t??0}</small></b></li>`}).join('');
-  el.innerHTML=`<div class="rhead"><h2>Plan<i lang="ar">الخطة</i></h2><button type="button" class="btn ghost sm" data-act="shuffle" title="Try a different valid plan">Reshuffle</button></div>
-<div class="status${r.hard?' bad':''}"><b>${r.hard?r.hard+' conflict'+(r.hard>1?'s':'')+' · best effort':loose.length?'Strict rules satisfied':'All rules satisfied'}</b>${stale?'<em>inputs changed — press Solve</em>':deep?'<em>searching deeper…</em>':''}<span>${pl.length} places · ${seats} seats · ${r.ms} ms${r.lvl?' · deep '+r.lvl:''}${r.changes?' · '+r.changes+' change'+(r.changes>1?'s':''):''}</span></div>
+  el.innerHTML=`<div class="hero">${bar(true)}${route(pl,days)}
+<div class="status${r.hard?' bad':''}"><b>${r.hard?r.hard+' conflict'+(r.hard>1?'s':'')+' · best effort':loose.length?'Strict rules satisfied':'All rules satisfied'}</b>${stale?'<em>inputs changed — press Solve</em>':deep?'<em>searching deeper…</em>':r.opt?'<em title="No plan can score better with these inputs">proven best</em>':''}<span>${pl.length} places · ${seats} seats · ${r.ms} ms${r.lvl?' · deep '+r.lvl:''}${r.changes?' · '+r.changes+' change'+(r.changes>1?'s':''):''}</span></div></div>
+${r.need>S.set.maxV?`<div class="fix"><span>There are more seats than ${S.set.maxV} visit${S.set.maxV>1?'s':''} each can cover.</span><button type="button" class="btn pri" data-act="lift" data-v="${r.need}">Allow ${r.need} each</button></div>`:''}
 ${days.map(dayH).join('')}
 ${hard.length?`<ul class="issues">${hard.map(li).join('')}</ul>`:''}
 ${loose.length?`<details class="soft" id="softd"${openSoft?' open':''}><summary>${loose.length} loose preference${loose.length>1?'s':''} not met</summary><ul class="issues">${loose.map(li).join('')}</ul></details>`:''}
@@ -117,7 +139,7 @@ ${loose.length?`<details class="soft" id="softd"${openSoft?' open':''}><summary>
 }
 function render(){
   const a=document.activeElement,id=focusId||(a&&a.id),q=!id&&a&&a.dataset&&a.dataset.act?Object.entries(a.dataset).map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join(''):'';focusId='';
-  rWeek();rPlaces();rPeople();rRules();rSet();rResult();
+  rWeek();rPlaces();rPeople();rRules();rSet();rVisit();rResult();
   document.querySelectorAll('#theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.theme));
   const n=id?document.getElementById(id):q?document.querySelector(q):null;
   if(n&&n!==document.activeElement)n.focus({preventScroll:true});
@@ -207,7 +229,7 @@ const A={
   pon(d){const p=person(d.id);p.on=!p.on},
   off(d){const p=person(d.id),x=+d.d,i=p.off.indexOf(x);if(i<0)p.off.push(x);else p.off.splice(i,1)},
   del(d){dropRules(d.id);S.people=S.people.filter(p=>p.id!==d.id)},
-  padd(d){const id=nid();S.people.push({id,name:'',pool:+d.q,g:'m',fav:'any',favS:null,target:null,on:true,off:[]});focusId='nm_'+id},
+  padd(d){const id=nid();S.people.push({id,name:'',pool:+d.q,g:'m',fav:'any',favS:null,target:null,max:null,on:true,off:[]});focusId='nm_'+id},
   radd(){addRule(rb.a,rb.t,rb.b,rb.s);soft=true},
   rdel(d){S.rules.splice(+d.i,1)},
   rs(d){const r=S.rules[+d.i];r.s=r.s===0?1:0;soft=true},
@@ -215,6 +237,30 @@ const A={
   set(d){S.set[d.k]=/^\d+$/.test(d.v)?+d.v:d.v;if(d.k==='favD')soft=true},
   proxd(d){const x=+d.d,l=S.set.proxDays,i=l.indexOf(x);if(i<0)l.push(x);else l.splice(i,1)},
   live(){S.live=!S.live},
+  mv(d){S.set.maxV=Math.max(1,Math.min(14,S.set.maxV+ +d.v));soft=true},
+  lift(d){S.set.maxV=+d.v;soft=true},
+  vopen(d){
+    const act=DN.map((_,i)=>i).filter(i=>S.days[i].on),pl=S.res?S.res.places.filter(x=>place(x.id)):[],n=i=>pl.filter(x=>x.day===i).length;
+    const day=d.d!=null?+d.d:act.length?act.reduce((a,b)=>n(b)<n(a)?b:a):1;
+    VB=VB.open?{...VB,day}:{open:true,name:'',type:VB.type,day,who:[],fill:1};
+    rVisit();$('#visit').scrollIntoView({block:'nearest'});$('#vname').focus({preventScroll:true});return false;
+  },
+  vclose(){VB.open=false;rVisit();const b=$('#addv');if(b)b.focus({preventScroll:true});return false},
+  vtype(d,b){VB.type=d.v;return vre(b)},
+  vday(d,b){VB.day=+d.d;return vre(b)},
+  vfill(d,b){VB.fill=+d.v;return vre(b)},
+  vwho(d,b){const i=VB.who.indexOf(d.id);if(i<0)VB.who.push(d.id);else VB.who.splice(i,1);return vre(b)},
+  vadd(){
+    const V=VB,t=V.type,who=V.who.map(person).filter(Boolean),def=S.set.team[t];
+    if(!V.fill&&!who.length)return false;
+    const n=[0,1].map(k=>who.filter(p=>p.pool===k).length),st=[0,1].map(k=>V.fill?Math.max(def[k],n[k]):n[k]),own=k=>st[k]===def[k]&&V.fill?null:st[k];
+    const m=S.places.filter(p=>p.type===t).length,id=nid(),day=S.days[V.day];
+    day.on=true;
+    S.places.splice(t==='main'?m:S.places.length,0,{id,name:V.name.trim()||TA[t]+' '+(m+1),type:t,dist:'mid',day:V.day,gender:who.length&&who.length===st[0]+st[1]?'any':'def',c:own(0),a:own(1)});
+    who.forEach(p=>addRule(p.id,'pin',id,1));
+    const k=S.places.filter(p=>p.day===V.day).length;if(k>(day.cap==null?S.set.cap:day.cap))day.cap=k;
+    VB.open=false;soft=true;focusId='addv';
+  },
   fixday(d){const p=place(d.id);p.day=p.day===+d.d?-1:+d.d},
   mrule(d){
     if(d.t==='pin'||d.t==='ban')addRule(d.m,d.t,d.p,1);
@@ -260,6 +306,8 @@ const F={
   pa(d,v,n){place(d.id).a=n},
   name(d,v){person(d.id).name=v.trim()},
   target(d,v,n){person(d.id).target=n},
+  pmax(d,v,n){person(d.id).max=n},
+  setmax(d,v,n){S.set.maxV=n||1;soft=true},
   setg(d,v){S.set.gender=v},
   setcap(d,v,n){S.set.cap=n||1},
   team(d,v,n){S.set.team[d.t][+d.i]=n||0}
@@ -276,6 +324,7 @@ document.addEventListener('change',e=>{
   const v=t.value,n=v===''?null:Math.max(0,Math.round(+v)||0);
   F[f](t.dataset,v,n);commit();
 });
+document.addEventListener('input',e=>{if(e.target.id==='vname')VB.name=e.target.value});
 document.addEventListener('toggle',e=>{if(e.target.id==='setd')open=e.target.open;else if(e.target.id==='softd')openSoft=e.target.open},true);
 document.addEventListener('keydown',e=>{
   const m=$('#menu');
@@ -286,6 +335,8 @@ document.addEventListener('keydown',e=>{
     if(k){e.preventDefault();const l=[...m.querySelectorAll('button')],i=l.indexOf(document.activeElement),j=k===-9?0:k===9?l.length-1:i<0?0:(i+k+l.length)%l.length;if(l[j])l[j].focus()}
   }
   if((e.ctrlKey||e.metaKey)&&e.key==='Enter')solve(false);
+  else if(e.key==='Enter'&&e.target.id==='vname'&&!e.isComposing){const b=$('#visit [data-act=vadd]');if(b)b.click()}
+  else if(e.key==='Escape'&&VB.open&&$('#visit').contains(e.target))A.vclose();
 });
 addEventListener('pointerdown',()=>{held=true},true);
 ['pointerup','pointercancel'].forEach(k=>addEventListener(k,()=>{held=false;if(pend){pend=false;setTimeout(render,60)}},true));
