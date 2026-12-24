@@ -1,4 +1,4 @@
-# Mashwar · مشوار — weekly visit solver
+# Mashwar
 
 Static, dependency-free scheduler that builds a weekly facility-visit plan in the browser with a native JavaScript solver.
 
