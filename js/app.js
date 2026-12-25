@@ -38,11 +38,30 @@ function norm(x){
   if(res)res.hard=res.issues.filter(i=>i.h&&!i.x).length;
   return{v:1,nid:Math.max(int(s.nid,1,1e9,1),...[...ids].map(v=>/^x\d{1,8}$/.test(v)?+v.slice(1)+1:1)),theme:'system',seed:int(s.seed,1,1e9,7),live:s.live!==false,days:f.days.map((y,i)=>d[i]&&typeof d[i]==='object'?{on:!!d[i].on,cap:nn(d[i].cap)}:y),places,people,rules,set:{favor:pk(z.favor,['bal','main','con'],g.favor),cons:int(z.cons,0,2,g.cons),prox:int(z.prox,0,2,g.prox),proxDays:Array.isArray(z.proxDays)?dset(z.proxDays):g.proxDays,favD:int(z.favD,0,2,g.favD),gender:pk(z.gender,Object.keys(GEN).filter(k=>k!=='def'),g.gender),genS:z.genS===0?0:1,cap:int(z.cap,1,99,g.cap),capS:z.capS===0?0:1,strictT:z.strictT===1?1:0,stab:int(z.stab,0,2,g.stab),effort:int(z.effort,1,3,g.effort),fill:int(z.fill,0,2,g.fill),maxV:int(z.maxV,1,99,g.maxV),maxS:z.maxS===0?0:1,team:{main:tm('main'),con:tm('con')}},res};
 }
-let S=load(),rb={a:'',t:'pin',b:'',s:1},VB={open:false,name:'',type:'main',day:1,who:[],fill:1},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={},saved=true,back='',note='',job=0,deep=false,eased=0;
+let S=load(),rb={a:[],t:'pin',b:[],s:1},pk=null,pq='',dUp=false,VB={open:false,name:'',type:'main',day:1,who:[],fill:1,q:''},open=false,openSoft=false,busy=false,queued=false,stale=false,soft=false,held=false,pend=false,timer=0,worker=null,noW=false,flash=null,focusId='',anchor=null,DD={},saved=true,back='',note='',job=0,deep=false,eased=0;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));saved=true}catch(e){saved=false}};
 const nid=()=>'x'+S.nid++;
 const person=id=>S.people.find(p=>p.id===id),place=id=>S.places.find(p=>p.id===id);
 const nameOf=id=>(person(id)||place(id)||{name:'?'}).name;
+const fold=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u0610-\u061a\u0640\u064b-\u065f\u0670]/g,'').replace(/\u0649/g,'\u064a').replace(/\u0629/g,'\u0647').replace(/\u0671/g,'\u0627').trim();
+const hits=(l,q)=>{
+  const f=fold(q);if(!f)return l.slice();
+  const w=f.split(/\s+/);
+  return l.map(x=>[x,fold(x.name)]).filter(([,n])=>w.every(k=>n.includes(k))).map(([x,n])=>[x,n.startsWith(f)?0:(' '+n).includes(' '+f)?1:2]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+};
+const named=()=>S.people.filter(p=>p.name.trim()),duo=()=>rb.t==='not'||rb.t==='with';
+const src=id=>id==='ra'||duo()?named():S.places;
+const GP=[['p0','Clinical',p=>p.pool===0],['p1','Admin',p=>p.pool===1],['m','Men',p=>p.g==='m'],['f','Women',p=>p.g==='f']],GL=[['main','Main',p=>p.type==='main'],['con','Contracted',p=>p.type==='con']];
+const groups=id=>id==='ra'||duo()?GP:GL;
+const pairs=()=>{
+  const seen=new Set(),out=[],sym=duo();
+  for(const a of rb.a)for(const b of rb.b){
+    if(a===b)continue;
+    const k=(sym?[a,b].sort():[a,b]).join(':');
+    if(!seen.has(k)){seen.add(k);out.push([a,b])}
+  }
+  return out;
+};
 const head=(n,t,h)=>`<h2><em>${n}</em>${t}<i lang="ar">${HA[t]}</i><small>${h}</small></h2>`;
 const seg=(act,opts,cur,at='',cls='')=>`<span class="seg ${cls}" role="group">${opts.map(([v,l])=>`<button type="button" data-act="${act}" ${at} data-v="${v}" aria-pressed="${String(cur)===String(v)}">${l}</button>`).join('')}</span>`;
 const sset=(k,opts,cur)=>seg('set',opts,cur,`data-k="${k}"`);
@@ -63,15 +82,31 @@ function rPlaces(){
 }
 function rPeople(){
   const act=S.days.map((d,i)=>d.on?i:-1).filter(i=>i>=0);
-  const row=p=>{const at=`data-id="${p.id}"`,fs=p.favS==null?S.set.favD===2:p.favS===1;return`<li class="item${p.on?'':' out'}"><div class="r1"><button type="button" class="gen ${p.g}" data-act="gen" ${at} title="Switch gender" aria-label="${p.g==='m'?'Man':'Woman'}">${I[p.g]}</button><input id="nm_${p.id}" class="grow name" dir="auto" placeholder="name" value="${esc(p.name)}" data-f="name" ${at} aria-label="Name"><button type="button" class="ic" data-act="pool" ${at} title="Move to ${PN[1-p.pool]}" aria-label="Move to ${PN[1-p.pool]}">${I.swap}</button>${sw('pon',p.on,at,'In this week')}<button type="button" class="x" data-act="del" ${at} aria-label="Remove person">${I.x}</button></div><div class="r2"><span class="fv"><span class="lab">off</span><span class="offs">${act.map(d=>`<button type="button" data-act="off" ${at} data-d="${d}" aria-pressed="${p.off.includes(d)}" title="${DN[d]} ${p.off.includes(d)?'off':'available'}">${DN[d].slice(0,2)}</button>`).join('')}</span></span><span class="fv"><span class="lab">favors</span>${seg('fav',FAV,p.fav||'any',at,'dist sm')}${p.fav&&p.fav!=='any'&&S.set.favD?`<button type="button" class="tgl" data-act="favs" ${at} aria-pressed="${fs}" title="Switch strict / loose">${fs?'strict':'loose'}</button>`:''}</span><span class="fv"><label class="mini" title="Target visits for this plan">visits${num('tg_'+p.id,'target',p.target,'auto',at,14)}</label><label class="mini" title="Most visits this person can get · blank uses the shared max">max${num('mx_'+p.id,'pmax',p.max,p.target!=null?Math.max(p.target,S.set.maxV):S.set.maxV,at,14)}</label></span></div></li>`};
-  $('#people').innerHTML=head(3,'People','days off · favor · visits and max')+`<div class="steps"><div class="step"><span>Max visits each</span><button type="button" data-act="mv" data-v="-1" aria-label="Lower max visits">${I.minus}</button><b>${S.set.maxV}</b><button type="button" data-act="mv" data-v="1" aria-label="Raise max visits">${I.plus}</button></div></div>`+[0,1].map(k=>{const l=S.people.filter(p=>p.pool===k);return`<div class="grp p${k}"><h3><i></i>${PN[k]}<span>${l.length}</span><button type="button" class="ic" data-act="padd" data-q="${k}">${I.plus}add</button></h3><ul>${l.map(row).join('')}</ul></div>`}).join('');
+  const row=p=>{const at=`data-id="${p.id}"`,fs=p.favS==null?S.set.favD===2:p.favS===1;return`<li class="item${p.on?'':' out'}" ${at}><div class="r1"><button type="button" class="gen ${p.g}" data-act="gen" ${at} title="Switch gender" aria-label="${p.g==='m'?'Man':'Woman'}">${I[p.g]}</button><input id="nm_${p.id}" class="grow name" dir="auto" placeholder="name" value="${esc(p.name)}" data-f="name" ${at} aria-label="Name"><button type="button" class="ic" data-act="pool" ${at} title="Move to ${PN[1-p.pool]}" aria-label="Move to ${PN[1-p.pool]}">${I.swap}</button>${sw('pon',p.on,at,'In this week')}<button type="button" class="x" data-act="del" ${at} aria-label="Remove person">${I.x}</button></div><div class="r2"><span class="fv"><span class="lab">off</span><span class="offs">${act.map(d=>`<button type="button" data-act="off" ${at} data-d="${d}" aria-pressed="${p.off.includes(d)}" title="${DN[d]} ${p.off.includes(d)?'off':'available'}">${DN[d].slice(0,2)}</button>`).join('')}</span></span><span class="fv"><span class="lab">favors</span>${seg('fav',FAV,p.fav||'any',at,'dist sm')}${p.fav&&p.fav!=='any'&&S.set.favD?`<button type="button" class="tgl" data-act="favs" ${at} aria-pressed="${fs}" title="Switch strict / loose">${fs?'strict':'loose'}</button>`:''}</span><span class="fv"><label class="mini" title="Target visits for this plan">visits${num('tg_'+p.id,'target',p.target,'auto',at,14)}</label><label class="mini" title="Most visits this person can get · blank uses the shared max">max${num('mx_'+p.id,'pmax',p.max,p.target!=null?Math.max(p.target,S.set.maxV):S.set.maxV,at,14)}</label></span></div></li>`};
+  $('#people').innerHTML=head(3,'People','days off · favor · visits and max')+`<div class="steps"><div class="step"><span>Max visits each</span><button type="button" data-act="mv" data-v="-1" aria-label="Lower max visits">${I.minus}</button><b>${S.set.maxV}</b><button type="button" data-act="mv" data-v="1" aria-label="Raise max visits">${I.plus}</button></div><input id="pq" class="find" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Find a person" title="Press / to jump here" value="${esc(pq)}" aria-label="Find a person"></div><p class="hint" id="pnone" hidden>Nobody matches that name.</p>`+[0,1].map(k=>{const l=S.people.filter(p=>p.pool===k);return`<div class="grp p${k}"><h3><i></i>${PN[k]}<span>${l.length}</span><button type="button" class="ic" data-act="padd" data-q="${k}">${I.plus}add</button></h3><ul>${l.map(row).join('')}</ul></div>`}).join('');
+  fPeople();
+}
+function fPeople(){
+  const ids=new Set(hits(S.people,pq).map(p=>p.id)),q=!!fold(pq);
+  document.querySelectorAll('#people .grp').forEach(g=>{
+    let n=0;
+    g.querySelectorAll('li.item').forEach(l=>{l.hidden=!ids.has(l.dataset.id);if(!l.hidden)n++});
+    g.hidden=q&&!n;
+  });
+  $('#pnone').hidden=!q||ids.size>0;
 }
 function rRules(){
-  const pp=S.people.filter(p=>p.name.trim()),lv=rb.t!=='near'&&rb.t!=='far',o=l=>l.map(x=>[x.id,x.name]);
-  if(!pp.some(p=>p.id===rb.a))rb.a=pp[0]?pp[0].id:'';
-  const tg=rb.t==='not'||rb.t==='with'?pp.filter(p=>p.id!==rb.a):S.places;
-  if(!tg.some(x=>x.id===rb.b))rb.b=tg[0]?tg[0].id:'';
-  $('#rules').innerHTML=head(4,'Rules','each one strict or loose · tap its tag to switch')+`<div class="rb">${dd('ra','ra',o(pp),rb.a,'','Person')}${dd('rt','rt',Object.entries(VERB),rb.t,'','Rule')}${dd('rb','rb',o(tg),rb.b,'','Target')}${lv?seg('rbs',SL,rb.s):''}<button type="button" class="btn ghost" data-act="radd">Add</button></div>${lv?'':'<p class="hint">Overrides that place’s Near · Mid · Far for this person only.</p>'}${S.rules.length?`<ul class="rules">${S.rules.map((r,i)=>{const l=r.s===0&&SOFT[r.t];return`<li class="rule ${r.t}${l?' loose':''}"><bdi>${esc(nameOf(r.a))}</bdi><span>${l||VERB[r.t]}</span><bdi>${esc(nameOf(r.b))}</bdi>${SOFT[r.t]?`<button type="button" class="tgl" data-act="rs" data-i="${i}" aria-pressed="${!l}" title="Switch strict / loose">${l?'loose':'strict'}</button>`:''}<button type="button" class="x" data-act="rdel" data-i="${i}" aria-label="Remove rule">${I.x}</button></li>`}).join('')}</ul>`:'<p class="hint">No rules yet. You can also tap any name in the plan to pin or block it.</p>'}`;
+  const lv=rb.t!=='near'&&rb.t!=='far';
+  for(const k of ['a','b']){const ok=new Set(src('r'+k).map(x=>x.id));rb[k]=rb[k].filter(id=>ok.has(id))}
+  const n=pairs().length,mp=(id,lab)=>{const l=rb[id[1]],t=l.map(nameOf).join(', ');return`<button type="button" class="dd${l.length?'':' nil'}" id="${id}" data-act="mp" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(lab+(t?': '+t:''))}" title="${esc(t)}"><bdi>${esc(l.length?nameOf(l[0]):lab)}</bdi>${l.length>1?`<b>+${l.length-1}</b>`:''}${I.chev}</button>`};
+  const gr=new Map();
+  S.rules.forEach((r,i)=>{const k=[r.t,r.s===0?0:1,r.b].join(':');if(gr.has(k))gr.get(k).push(i);else gr.set(k,[i])});
+  const chip=ix=>{
+    const r=S.rules[ix[0]],l=r.s===0&&SOFT[r.t],many=ix.length>1;
+    const who=many?ix.map(i=>{const m=esc(nameOf(S.rules[i].a));return`<button type="button" class="rn" data-act="rdel" data-i="${i}" title="Remove only ${m}" aria-label="Remove only ${m}"><bdi>${m}</bdi>${I.x}</button>`}).join(''):`<bdi>${esc(nameOf(r.a))}</bdi>`;
+    return`<li class="rule ${r.t}${l?' loose':''}${many?' many':''}">${who}<span>${l||VERB[r.t]}</span><bdi>${esc(nameOf(r.b))}</bdi>${SOFT[r.t]?`<button type="button" class="tgl" data-act="rs" data-i="${ix.join()}" aria-pressed="${!l}" title="Switch strict / loose">${l?'loose':'strict'}</button>`:''}<button type="button" class="x" data-act="rdel" data-i="${ix.join()}" aria-label="${many?'Remove all '+ix.length+' rules':'Remove rule'}" title="${many?'Remove all '+ix.length:'Remove'}">${I.x}</button></li>`;
+  };
+  $('#rules').innerHTML=head(4,'Rules','each one strict or loose · tap its tag to switch')+`<div class="rb">${mp('ra','People')}${dd('rt','rt',Object.entries(VERB),rb.t,'','Rule')}${mp('rb',duo()?'Whom':'Places')}${lv?seg('rbs',SL,rb.s):''}<button type="button" class="btn ghost" data-act="radd"${n?'':' disabled'}>Add${n>1?' '+n:''}</button></div>${lv?'':'<p class="hint">Overrides that place’s Near · Mid · Far for this person only.</p>'}${S.rules.length?`<ul class="rules">${[...gr.values()].map(chip).join('')}</ul>`:'<p class="hint">No rules yet. Pick any number of people at once, or tap any name in the plan to pin or block it.</p>'}`;
 }
 function rSet(){
   const s=S.set,row=(l,h,c)=>`<div class="srow"><div><b>${l}</b><small>${h}</small></div><div class="sctl">${c}</div></div>`;
@@ -107,9 +142,20 @@ function rVisit(){
   el.innerHTML=`<div class="vhead"><h2>Add a visit<i lang="ar">زيارة</i></h2><button type="button" class="x" data-act="vclose" aria-label="Close">${I.x}</button></div>
 <div class="vrow"><input id="vname" class="grow" dir="auto" maxlength="80" placeholder="Place name" value="${esc(V.name)}" aria-label="Place name">${seg('vtype',Object.entries(TN),V.type)}</div>
 <div class="vdays" role="group" aria-label="Day">${DN.map((x,d)=>`<button type="button" data-act="vday" data-d="${d}" class="${S.days[d].on?'':'idle'}" aria-pressed="${d===V.day}"${S.days[d].on?'':' title="Off this week · adding a visit switches it on"'}>${x}</button>`).join('')}</div>
+<input id="vq" class="find" dir="auto" autocomplete="off" spellcheck="false" placeholder="Find a person, Enter to choose" value="${esc(VB.q)}" aria-label="Find a person">
 ${grp(0)}${grp(1)}
 <div class="vrow">${seg('vfill',[[1,'Fill the rest'],[0,'Only these people']],V.fill)}</div>
 <div class="vfoot"><p>${sum}${S.days[V.day].on?'':' '+DN[V.day]+' will be switched on.'}</p><button type="button" class="btn pri" data-act="vadd"${V.fill||V.who.length?'':' disabled'}>Add to ${DN[V.day]}</button></div>`;
+  fVisit();
+}
+const vHits=()=>hits(named().filter(p=>p.on&&!p.off.includes(VB.day)),VB.q);
+function fVisit(){
+  const q=!!fold(VB.q),ids=new Set(hits(S.people,VB.q).map(p=>p.id)),top=q&&vHits()[0];
+  document.querySelectorAll('#visit .vgrp').forEach(g=>{
+    let n=0;
+    g.querySelectorAll('.chip').forEach(c=>{c.hidden=!ids.has(c.dataset.id);c.classList.toggle('hit',!!top&&top.id===c.dataset.id);if(!c.hidden)n++});
+    g.hidden=!n;
+  });
 }
 const vre=b=>{rVisit();const n=$('#visit').querySelector(Object.entries(b.dataset).map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join(''));if(n)n.focus({preventScroll:true});return false};
 function route(pl,act){
@@ -143,6 +189,7 @@ function render(){
   document.querySelectorAll('#theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.theme));
   const n=id?document.getElementById(id):q?document.querySelector(q):null;
   if(n&&n!==document.activeElement)n.focus({preventScroll:true});
+  if(anchor&&!anchor.isConnected){const b=anchor.id&&document.getElementById(anchor.id);if(b){anchor=b;b.setAttribute('aria-expanded','true')}else shut()}
 }
 function applyTheme(){const r=document.documentElement;if(S.theme==='system')delete r.dataset.theme;else r.dataset.theme=S.theme}
 function addRule(a,t,b,s){
@@ -188,28 +235,54 @@ function solve(anew){
 function queue(){clearTimeout(timer);if(S.live)timer=setTimeout(()=>solve(false),280);else stale=true}
 function commit(){save();queue();if(held)pend=true;else setTimeout(render,0)}
 function shut(back){
-  const m=$('#menu'),a=anchor;anchor=null;
+  const m=$('#menu'),a=anchor;anchor=null;pk=null;
   if(a)a.setAttribute('aria-expanded','false');
   if(m.hidden)return;
   m.hidden=true;
   if(back&&a&&a.isConnected)a.focus({preventScroll:true});
 }
-function pop(b,html,role){
+function dock(b,keep){
+  const m=$('#menu'),r=b.getBoundingClientRect(),w=document.documentElement.clientWidth,h=m.offsetHeight;
+  if(!keep)dUp=innerHeight-r.bottom<h+12&&r.top>h+12;
+  m.style.top=(dUp?r.top-h-6:r.bottom+6)+scrollY+'px';
+  m.style.left=Math.max(8,Math.min(r.left,w-m.offsetWidth-8))+scrollX+'px';
+}
+function pop(b,html,role,cls=''){
   const m=$('#menu');
+  if(!cls)pk=null;
+  m.className=cls;m.scrollTop=0;
   if(anchor)anchor.setAttribute('aria-expanded','false');
   anchor=b;b.setAttribute('aria-expanded','true');
   m.setAttribute('role',role);m.innerHTML=html;m.style.minWidth='';m.hidden=false;
-  const r=b.getBoundingClientRect(),w=document.documentElement.clientWidth;
-  m.style.minWidth=Math.max(r.width,148)+'px';
-  const h=m.offsetHeight,up=innerHeight-r.bottom<h+12&&r.top>h+12;
-  m.style.top=(up?r.top-h-6:r.bottom+6)+scrollY+'px';
-  m.style.left=Math.max(8,Math.min(r.left,w-m.offsetWidth-8))+scrollX+'px';
+  if(!cls)m.style.minWidth=Math.max(b.getBoundingClientRect().width,148)+'px';
+  dock(b);
   const f=m.querySelector('[aria-selected=true]')||m.querySelector('button');
   if(f)f.focus({preventScroll:true});
 }
 function ddMenu(b){
   const o=DD[b.id]||[];if(!o.length)return;
   pop(b,o.map(([v,l])=>`<button type="button" role="option" data-act="pick" data-dd="${b.id}" data-v="${esc(v)}" aria-selected="${String(v)===b.dataset.v}"><bdi>${esc(l)}</bdi>${I.ok}</button>`).join(''),'listbox');
+}
+function mRows(){
+  const sel=new Set(rb[pk.id[1]]),l=hits(src(pk.id),pk.q),q=!!fold(pk.q);
+  return l.length?l.map((x,i)=>`<button type="button" role="option" data-act="mt" data-id="${x.id}" class="${q&&!i?'hit':''}" aria-selected="${sel.has(x.id)}"><span class="o"><i class="${x.type?'l '+x.type:'p'+x.pool}"></i><bdi>${esc(x.name)}</bdi></span>${I.ok}</button>`).join(''):'<p>No match</p>';
+}
+function mSync(){
+  const sel=new Set(rb[pk.id[1]]),m=$('#menu'),l=src(pk.id);
+  m.querySelectorAll('[role=option]').forEach(b=>b.setAttribute('aria-selected',sel.has(b.dataset.id)));
+  groups(pk.id).forEach(([k,,f])=>{const g=l.filter(f),b=m.querySelector(`[data-act=mg][data-v="${k}"]`);if(b)b.setAttribute('aria-pressed',g.length>0&&g.every(x=>sel.has(x.id)))});
+  rRules();
+  anchor=document.getElementById(pk.id);
+  anchor.setAttribute('aria-expanded','true');
+  dock(anchor,true);
+}
+function mFind(q){pk.q=q;$('#ml').innerHTML=mRows();$('#menu').scrollTop=0;dock(anchor,true)}
+function pickMenu(b){
+  pk={id:b.id,q:''};
+  const who=src(b.id)!==S.places;
+  pop(b,`<div class="mtop"><input id="mq" dir="auto" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="${who?'Type a name, Enter to pick':'Type a place, Enter to pick'}" aria-label="${who?'Find people':'Find places'}"><div class="mg">${groups(b.id).map(([k,l])=>`<button type="button" data-act="mg" data-v="${k}" aria-pressed="false">${l}</button>`).join('')}<button type="button" data-act="mg" data-v="">Clear</button></div></div><div id="ml" role="listbox" aria-multiselectable="true" aria-label="${who?'People':'Places'}">${mRows()}</div>`,'dialog','pk');
+  mSync();
+  if(matchMedia('(pointer:fine)').matches)$('#mq').focus({preventScroll:true});
 }
 function chipMenu(b){
   const d=b.dataset,x=S.res.places.find(k=>k.id===d.p);if(!x)return;
@@ -229,10 +302,27 @@ const A={
   pon(d){const p=person(d.id);p.on=!p.on},
   off(d){const p=person(d.id),x=+d.d,i=p.off.indexOf(x);if(i<0)p.off.push(x);else p.off.splice(i,1)},
   del(d){dropRules(d.id);S.people=S.people.filter(p=>p.id!==d.id)},
-  padd(d){const id=nid();S.people.push({id,name:'',pool:+d.q,g:'m',fav:'any',favS:null,target:null,max:null,on:true,off:[]});focusId='nm_'+id},
-  radd(){addRule(rb.a,rb.t,rb.b,rb.s);soft=true},
-  rdel(d){S.rules.splice(+d.i,1)},
-  rs(d){const r=S.rules[+d.i];r.s=r.s===0?1:0;soft=true},
+  padd(d){const id=nid();S.people.push({id,name:'',pool:+d.q,g:'m',fav:'any',favS:null,target:null,max:null,on:true,off:[]});pq='';focusId='nm_'+id},
+  radd(){
+    const l=pairs();if(!l.length)return false;
+    l.forEach(([a,b])=>addRule(a,rb.t,b,rb.s));
+    rb.a=[];rb.b=[];focusId='ra';soft=true;
+  },
+  rdel(d){const x=new Set(d.i.split(',').map(Number));S.rules=S.rules.filter((_,i)=>!x.has(i))},
+  rs(d){const x=d.i.split(',').map(i=>S.rules[+i]),v=x[0].s===0?1:0;x.forEach(r=>{r.s=v});soft=true},
+  mp(d,b){if(anchor===b)shut(true);else pickMenu(b);return false},
+  mt(d){
+    const l=rb[pk.id[1]],i=l.indexOf(d.id);
+    if(i<0)l.push(d.id);else l.splice(i,1);
+    if(pk.q){const q=$('#mq');q.value='';mFind('');q.focus({preventScroll:true})}
+    mSync();return false;
+  },
+  mg(d){
+    const k=pk.id[1],g=groups(pk.id).find(x=>x[0]===d.v);
+    if(!g)rb[k]=[];
+    else{const ids=src(pk.id).filter(g[2]).map(x=>x.id),all=ids.every(id=>rb[k].includes(id));rb[k]=all?rb[k].filter(id=>!ids.includes(id)):[...new Set(rb[k].concat(ids))]}
+    mSync();return false;
+  },
   rbs(d){rb.s=+d.v;rRules();return false},
   set(d){S.set[d.k]=/^\d+$/.test(d.v)?+d.v:d.v;if(d.k==='favD')soft=true},
   proxd(d){const x=+d.d,l=S.set.proxDays,i=l.indexOf(x);if(i<0)l.push(x);else l.splice(i,1)},
@@ -242,14 +332,19 @@ const A={
   vopen(d){
     const act=DN.map((_,i)=>i).filter(i=>S.days[i].on),pl=S.res?S.res.places.filter(x=>place(x.id)):[],n=i=>pl.filter(x=>x.day===i).length;
     const day=d.d!=null?+d.d:act.length?act.reduce((a,b)=>n(b)<n(a)?b:a):1;
-    VB=VB.open?{...VB,day}:{open:true,name:'',type:VB.type,day,who:[],fill:1};
+    VB=VB.open?{...VB,day}:{open:true,name:'',type:VB.type,day,who:[],fill:1,q:''};
     rVisit();$('#visit').scrollIntoView({block:'nearest'});$('#vname').focus({preventScroll:true});return false;
   },
   vclose(){VB.open=false;rVisit();const b=$('#addv');if(b)b.focus({preventScroll:true});return false},
   vtype(d,b){VB.type=d.v;return vre(b)},
   vday(d,b){VB.day=+d.d;return vre(b)},
   vfill(d,b){VB.fill=+d.v;return vre(b)},
-  vwho(d,b){const i=VB.who.indexOf(d.id);if(i<0)VB.who.push(d.id);else VB.who.splice(i,1);return vre(b)},
+  vwho(d,b){
+    const i=VB.who.indexOf(d.id),q=VB.q;VB.q='';
+    if(i<0)VB.who.push(d.id);else VB.who.splice(i,1);
+    if(!q)return vre(b);
+    rVisit();$('#vq').focus({preventScroll:true});return false;
+  },
   vadd(){
     const V=VB,t=V.type,who=V.who.map(person).filter(Boolean),def=S.set.team[t];
     if(!V.fill&&!who.length)return false;
@@ -288,7 +383,7 @@ const A={
   pick(d){
     const b=document.getElementById(d.dd);if(!b)return false;
     const f=b.dataset.f;focusId=b.id;
-    if(f==='ra'||f==='rt'||f==='rb'){rb[f[1]]=d.v;rRules();const n=document.getElementById(focusId);focusId='';if(n)n.focus({preventScroll:true});return false}
+    if(f==='rt'){rb.t=d.v;rRules();const n=document.getElementById(focusId);focusId='';if(n)n.focus({preventScroll:true});return false}
     F[f](b.dataset,d.v,null);
   },
   copy(d,b){
@@ -314,7 +409,7 @@ const F={
 };
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'),k=b&&b.dataset.act;
-  if(k!=='chip'&&k!=='dd')shut();
+  if(k!=='chip'&&k!=='dd'&&k!=='mp'&&!(pk&&$('#menu').contains(e.target)))shut();
   if(!b)return;
   const fn=A[k];note='';
   if(fn&&fn(b.dataset,b)!==false)commit();
@@ -324,23 +419,47 @@ document.addEventListener('change',e=>{
   const v=t.value,n=v===''?null:Math.max(0,Math.round(+v)||0);
   F[f](t.dataset,v,n);commit();
 });
-document.addEventListener('input',e=>{if(e.target.id==='vname')VB.name=e.target.value});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='vname')VB.name=t.value;
+  else if(t.id==='vq'){VB.q=t.value;fVisit()}
+  else if(t.id==='pq'){pq=t.value;fPeople()}
+  else if(t.id==='mq'&&pk)mFind(t.value);
+});
 document.addEventListener('toggle',e=>{if(e.target.id==='setd')open=e.target.open;else if(e.target.id==='softd')openSoft=e.target.open},true);
 document.addEventListener('keydown',e=>{
-  const m=$('#menu');
+  const m=$('#menu'),mod=e.ctrlKey||e.metaKey||e.altKey,t=e.target;
   if(!m.hidden){
+    if(pk&&m.contains(t)){
+      const inq=t.id==='mq';
+      if(e.key==='Enter'&&inq&&!mod&&!e.isComposing){
+        e.preventDefault();
+        const o=m.querySelector('[role=option]');
+        if(!fold(pk.q))shut(true);else if(o)A.mt(o.dataset);
+        return;
+      }
+      if(e.key==='Backspace'&&inq&&!pk.q&&!e.repeat){if(rb[pk.id[1]].pop())mSync();return}
+      if(e.key==='Tab'){shut(true);return}
+      if(inq&&(e.key==='Home'||e.key==='End'))return;
+      if(!inq&&e.key.length===1&&e.key!==' '&&!mod){$('#mq').focus({preventScroll:true});return}
+    }
     if(e.key==='Escape'){shut(true);return}
     if(e.key==='Tab'){shut();return}
     const k={ArrowDown:1,ArrowUp:-1,Home:-9,End:9}[e.key];
-    if(k){e.preventDefault();const l=[...m.querySelectorAll('button')],i=l.indexOf(document.activeElement),j=k===-9?0:k===9?l.length-1:i<0?0:(i+k+l.length)%l.length;if(l[j])l[j].focus()}
+    if(k){e.preventDefault();const l=[...m.querySelectorAll('button')],i=l.indexOf(document.activeElement),j=k===-9?0:k===9?l.length-1:i<0?(pk&&k===1?l.findIndex(x=>x.dataset.act==='mt'):0):(i+k+l.length)%l.length;if(l[j])l[j].focus()}
   }
   if((e.ctrlKey||e.metaKey)&&e.key==='Enter')solve(false);
   else if(e.key==='Enter'&&e.target.id==='vname'&&!e.isComposing){const b=$('#visit [data-act=vadd]');if(b)b.click()}
+  else if(e.key==='Enter'&&t.id==='vq'&&!e.isComposing){const p=fold(VB.q)&&vHits()[0];if(p)A.vwho({id:p.id})}
+  else if(e.key==='Enter'&&t.id==='pq'&&!e.isComposing){const p=fold(pq)&&hits(S.people,pq)[0],n=p&&document.getElementById('nm_'+p.id);if(n){n.focus();n.select()}}
+  else if(e.key==='Escape'&&t.id==='vq'&&VB.q){VB.q=t.value='';fVisit()}
+  else if(e.key==='Escape'&&t.id==='pq'){pq=t.value='';fPeople()}
+  else if(m.hidden&&!mod&&(e.key==='/'||(e.code==='Slash'&&!e.shiftKey))&&!/^(INPUT|TEXTAREA)$/.test(t.tagName)){e.preventDefault();const n=$('#pq');n.scrollIntoView({block:'center'});n.focus({preventScroll:true});n.select()}
   else if(e.key==='Escape'&&VB.open&&$('#visit').contains(e.target))A.vclose();
 });
 addEventListener('pointerdown',()=>{held=true},true);
 ['pointerup','pointercancel'].forEach(k=>addEventListener(k,()=>{held=false;if(pend){pend=false;setTimeout(render,60)}},true));
-addEventListener('resize',()=>shut());
+addEventListener('resize',()=>{if(pk&&$('#menu').contains(document.activeElement))dock(anchor);else shut()});
 $('.out').addEventListener('scroll',()=>{if(anchor&&$('#result').contains(anchor))shut()},{passive:true});
 $('#imp').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;

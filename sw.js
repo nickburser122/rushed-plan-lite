@@ -1,5 +1,5 @@
 const PREFIX='mashwar-static-';
-const CACHE=PREFIX+'v4';
+const CACHE=PREFIX+'v5';
 const CORE=[
   'index.html',
   'css/style.css',

@@ -11,6 +11,17 @@ Static, dependency-free scheduler that builds a weekly facility-visit plan in th
 - `sw.js` — service worker that precaches every file of the app
 - Brand mark (favicon + header): an M drawn as a route between two stops; tapping it in the header returns to the top of the page
 
+## Fast rules and people search
+- Rules: pick any number of people and any number of places (or people), then Add once. The button shows how many rules it will create
+- Picker: type part of a name and press Enter to pick the highlighted match, repeat, then Enter on the empty field to close. Backspace on the empty field removes the last pick, Tab closes and moves on, arrows walk the list
+- Group buttons in the picker: Clinical, Admin, Men, Women for people; Main, Contracted for places; tap again to unselect
+- Never with / always with accept groups on both sides; the same group on both sides makes every pair once
+- Rules that share the same verb, strictness and target show as one tag. Its x removes all of them, a name's x removes only that person, and strict / loose switches them together
+- People: Find a person filters the list as you type; `/` jumps there, Enter opens the best match, Esc clears
+- Add visit: the same search, Enter chooses the highlighted person
+- Search ignores Arabic diacritics and treats أ إ آ ا, ى ي and ة ه as the same letters
+- Rules are still stored one per person, so existing data and backups are unchanged
+
 ## Features
 - Add visit: pick a day, a class and any people. "Fill the rest" lets the solver complete the team, "Only these people" keeps exactly the chosen team. Chosen people are pinned, the day is fixed, an off day is switched on and the day's max is raised if needed
 - Make the most of the days: Strict / Prefer / Off (default Prefer), spreads visits so every active day gets one where possible
@@ -43,7 +54,7 @@ Simulated annealing with restarts over two variable sets (place → day, seat �
 - Changing a favor, a place's distance or a rule's strictness re-solves with the minimal-change weight eased, so the preference shows up without a reshuffle
 
 ## Offline
-No CDN or third-party requests: fonts, styles and scripts are all in this repository. On the first visit `sw.js` precaches the page, CSS, both scripts and all six font files; after that the app loads and solves with no network. Online, pages and scripts are fetched network-first so updates show immediately, with the cache as fallback; fonts are served cache-first. Service workers need HTTPS or `localhost`, so offline mode does not apply when the file is opened from disk or inside a sandboxed preview frame. When adding a file, list it in `CORE` in `sw.js` and bump the cache suffix (now `v4`).
+No CDN or third-party requests: fonts, styles and scripts are all in this repository. On the first visit `sw.js` precaches the page, CSS, both scripts and all six font files; after that the app loads and solves with no network. Online, pages and scripts are fetched network-first so updates show immediately, with the cache as fallback; fonts are served cache-first. Service workers need HTTPS or `localhost`, so offline mode does not apply when the file is opened from disk or inside a sandboxed preview frame. When adding a file, list it in `CORE` in `sw.js` and bump the cache suffix (now `v5`).
 
 ## Storage
 `localStorage` key `mashwar.v1` (configuration, theme, last plan). No server, no tables. Plans saved by the earlier version load unchanged: places default to Mid, people to Any, rules to Strict.
